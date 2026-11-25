@@ -25,6 +25,7 @@ jobs:
       matrix:
         runs-on:
           - ubuntu-latest
+          - ubuntu-26.04-arm
           - macos-latest
     runs-on: ${{ matrix.runs-on }}
     steps:
