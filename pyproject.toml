@@ -67,6 +67,13 @@ requires = [
 build-backend = "setuptools.build_meta"
 
 [tool.cibuildwheel]
+# because Stable ABI3 and Stable ABI3t were released staggered,
+# we need to build for three versions of Python here;
+build = [
+  "cp312-*", # ABI3, covers Pythons 3.12, 3.13, and 3.14
+  "cp314t-*", # specific to 3.14t
+  "cp315t-*", # ABI3t, covers Pythons 3.15, 3.15t, and all future Python versions
+]
 manylinux-x86_64-image = "manylinux2014"
 manylinux-i686-image = "manylinux2014"
 skip = "*i686"
