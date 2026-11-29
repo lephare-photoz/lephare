@@ -1160,7 +1160,8 @@ void onesource::generatePDF(SEDlight& lightLib, const vector<size_t>& va,
  Generate PDF marginalized over LIR
  based on the chi2 stored in the SED class
 */
-void onesource::generatePDF_IR(vector<SED*>& fulllib) {
+void onesource::generatePDF_IR(vector<SED*>& fulllib,
+                               const vector<size_t>& va) {
   // 4:["LIR"]
   double PDFlirloc[pdfmap[4].size()];
   for (size_t i = 0; i < pdfmap[4].size(); ++i) PDFlirloc[i] = 0.0;
@@ -1172,12 +1173,10 @@ void onesource::generatePDF_IR(vector<SED*>& fulllib) {
   {
 #pragma omp for reduction(+ : PDFlirloc)
 #endif
-
-    // Loop over all SEDs
-    for (vector<SED*>::const_iterator it = fulllib.begin(); it < fulllib.end();
-         ++it) {
-      const SED* sed = *it;
-      double prob = exp(-0.5 * (sed->chi2 - chiminIR));
+    // Loop over all SEDs, which is parallelized
+    for (size_t i = 0; i < va.size(); i++) {
+      size_t il = va[i];
+      SED* sed = fulllib[il];
 
       // Check that the model has a defined probability
       if (sed->chi2 >= 0 && sed->chi2 < HIGH_CHI2) {
@@ -1187,6 +1186,7 @@ void onesource::generatePDF_IR(vector<SED*>& fulllib) {
           if (sed->ltir > 0) {
             // Index of the considered library age into the PDF
             int pos = pdfmap[4].index(sed->ltir + log10(sed->dm));
+            double prob = exp(-0.5 * (sed->chi2 - chiminIR));
             // Sum the proba to marginalize
             PDFlirloc[pos] += prob;
           }
