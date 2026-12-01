@@ -375,10 +375,12 @@ void SED::sumSpectra(SED addSED, const double rescal) {
   // sed2 domains, with sed1 or sed2=0 where they are not defined
   auto [x1, y1] = to_tuple(lamb_flux);
   auto [x2, y2] = to_tuple(addSED.lamb_flux);
+
   // addSED sampled at SED position
   auto newy2 = fast_interpolate(x2, y2, x1, 0);
   // SED sampled at addSED position
   auto newy1 = fast_interpolate(x1, y1, x2, 0);
+
   oneElVector allpoints;
   allpoints.reserve(x1.size() + x2.size());
   for (size_t k = 0; k < x1.size(); k++) {
@@ -387,12 +389,14 @@ void SED::sumSpectra(SED addSED, const double rescal) {
   for (size_t k = 0; k < x2.size(); k++) {
     allpoints.emplace_back(x2[k], newy1[k] + rescal * y2[k]);
   }
+
   std::sort(allpoints.begin(), allpoints.end());
   allpoints.erase(std::unique(allpoints.begin(), allpoints.end()),
                   allpoints.end());
 
   lamb_flux.clear();
   lamb_flux = allpoints;
+
   return;
 }
 
@@ -459,6 +463,7 @@ void SED::generate_spectra(double zin, double dmin) {
     redshift();
     // Rescale la SED
     rescale(dmin);
+
   } else if (nlib == 1) {
     // QSO
     red = zin;
@@ -587,6 +592,8 @@ void SED::applyOpa(const vector<opa>& opaAll) {
   // use the last one (transmission=0 at all lambda<1216) also when z>8
   if (ind > 80) {
     ind = 80;
+  } else if (ind < 0) {
+    ind = 0;
   }
   auto opa = opaAll[ind];
 

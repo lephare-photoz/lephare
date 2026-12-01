@@ -2216,7 +2216,6 @@ void onesource::writeSpec(vector<SED*>& fulllib, vector<SED*>& fulllibIR,
     Find the minimum and maximum lambda, to restrict the size of the SED in the
     .spec file
   */
-
   double minl = 1.e10;
   double maxl = 0;
   // Leff-2*width of the filter for the min, Leff+ 2*width for the max
@@ -2226,7 +2225,6 @@ void onesource::writeSpec(vector<SED*>& fulllib, vector<SED*>& fulllibIR,
     if (maxl < (allflt[k]).lmean + 2 * (allflt[k]).dwidth)
       maxl = (allflt[k]).lmean + 2 * (allflt[k]).dwidth;
   }
-
   /*
     GALAXY CASE
   */
@@ -2234,6 +2232,7 @@ void onesource::writeSpec(vector<SED*>& fulllib, vector<SED*>& fulllibIR,
   auto tmp = best_spec_vec(0, fulllib, lcdm, minl, maxl);
   lG = tmp.first;
   mG = tmp.second;
+
   /*
     GALAXY CASE, SECOND SOLUTION
   */
