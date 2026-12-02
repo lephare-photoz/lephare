@@ -46,7 +46,7 @@ repos:
         description: Verify that pyproject.toml adheres to the established schema.
     # Verify that GitHub workflows are well formed
   - repo: https://github.com/python-jsonschema/check-jsonschema
-    rev: 0.28.2
+    rev: 0.40.0
     hooks:
       - id: check-github-workflows
         args: ["--verbose"]
