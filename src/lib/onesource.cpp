@@ -819,9 +819,12 @@ void onesource::fitIR(vector<SED*>& fulllibIR,
   vector<int> locInd(number_threads, -1);
 
   // Quantities identical for all templates: the distance modulus of the
-  // source and the number of bands used for the scaling
+  // source
   const double distmod_obs = lcdm.distMod(consiz);
-  const int nbusIR = accumulate(bscfir.begin(), bscfir.end(), 0);
+  // the number of bands used for the scaling
+  const int nbuscaIR = accumulate(bscfir.begin(), bscfir.end(), 0);
+  // the number of bands used for the fit
+  const int nbusIR = accumulate(busfir.begin(), busfir.end(), 0);
 
   // Compute some quantities linked to ab and sab to save computational time in
   // the fit. No need to do it every step
@@ -865,7 +868,7 @@ void onesource::fitIR(vector<SED*>& fulllibIR,
       }
       // Check that the normalisation should be computed (the scaling
       // should be free)
-      if (nbusIR < 1) {
+      if (nbuscaIR < 1) {
         if (verbose)
           cout << "WARNING: No scaling in IR " << spec << " " << nbusIR << " "
                << endl;
@@ -875,7 +878,8 @@ void onesource::fitIR(vector<SED*>& fulllibIR,
       // If one band or no free scale, use directly the scaling from the
       // template to find the best fit template
       double dmEff = dmloc;
-      if (nbusIR <= 1 || fit_frsc[0] == 'n' || fit_frsc[0] == 'N') dmEff = 1.0;
+      if (nbuscaIR <= 1 || fit_frsc[0] == 'n' || fit_frsc[0] == 'N')
+        dmEff = 1.0;
 
       double chi2loc = 0;
       // Measurement of chi^2
