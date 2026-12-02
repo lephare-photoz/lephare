@@ -822,8 +822,6 @@ void onesource::fitIR(vector<SED*>& fulllibIR,
   // source and the number of bands used for the scaling
   const double distmod_obs = lcdm.distMod(consiz);
   const int nbusIR = accumulate(bscfir.begin(), bscfir.end(), 0);
-  // Move to next if no bands available in FIR
-  if (nbusIR == 0) return;
 
   // Compute some quantities linked to ab and sab to save computational time in
   // the fit. No need to do it every step
@@ -878,13 +876,18 @@ void onesource::fitIR(vector<SED*>& fulllibIR,
       // template to find the best fit template
       double dmEff = dmloc;
       if (nbusIR <= 1 || fit_frsc[0] == 'n' || fit_frsc[0] == 'N') dmEff = 1.0;
+
       double chi2loc = 0;
       // Measurement of chi^2
-      for (int k = 0; k < fluxes.size(); k++) {
-        double inter = (s2n[k] - (dmEff * fluxes[k] * dmcor * invsab[k]));
-        chi2loc += busfir[k] * inter * inter;
+      if (nbusIR > 0) {
+        for (int k = 0; k < fluxes.size(); k++) {
+          double inter = (s2n[k] - (dmEff * fluxes[k] * dmcor * invsab[k]));
+          chi2loc += busfir[k] * inter * inter;
+        }
+      } else {
+        // no bands available in FIR
+        chi2loc = HIGH_CHI2;
       }
-
       // keep track of the minimum chi2 for each object type, over the threads
       if (locChi2[thread_id] > chi2loc) {
         locChi2[thread_id] = chi2loc;
