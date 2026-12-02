@@ -703,6 +703,7 @@ void GalSED::calc_ph() {
   int i = 1;        // we need (i-1) to integrate
 
   // Start the integration (trapezium method)
+  qi[iedge] = 0;
   do {
     // Integrate and multiply by lambda/hc energy (1.6022e-12 to convert from
     // e.V to erg)
