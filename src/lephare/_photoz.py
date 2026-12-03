@@ -53,7 +53,7 @@ class PhotoZ:  # noqa: F811
         allkeys = {}
         for count, label in enumerate(d[:, 0]):
             allkeys[label] = (d[count, 1], d[count, 2])
-        outkeys = readOutKeywords(self.outpara) if para_out is None else readOutKeywords(para_out)
+        outkeys = readOutKeywords("NONE") if para_out is None else readOutKeywords(para_out)
         outputs = {}
         for key in outkeys:
             # Extract the type and the attribute of src to be extracted
