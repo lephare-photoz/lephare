@@ -95,6 +95,8 @@ class PhotoZ:  # noqa: F811
             t.meta["Z_FLAG_DEF"] = ZFLAG_DEFINITION
         # NOW THE PDFS, IN THE SAME TABLE FOR NOW
         for typ in self.pdftype:
+            if typ not in self.pdfdict:
+                continue  # type unknwon
             arr = []
             key = self.pdfdict[typ]
             for src in srclist:
