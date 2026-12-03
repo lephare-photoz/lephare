@@ -96,8 +96,8 @@ class PhotoZ:  # noqa: F811
         # NOW THE PDFS, IN THE SAME TABLE FOR NOW
         for typ in self.pdftype:
             if typ not in self.pdfdict:
-                print("Warning: the key ", typ, " is unknwon in PDZ_TYPE")
-                continue  # type unknwon
+                print("Warning: the key ", typ, " is unknown in PDZ_TYPE")
+                continue
             arr = []
             key = self.pdfdict[typ]
             for src in srclist:
