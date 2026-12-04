@@ -135,7 +135,6 @@ def test_load_sed_list(test_data_dir):
     shutil.rmtree(os.path.join(test_dir, "../data/sed/QSO/ONE_SED"))
 
 
-
 def test_process_table_follows_para_out(test_data_dir, tmp_path, monkeypatch):
     """lp.process returns the PARA_OUT columns, in the same order as the ascii catalogue."""
     test_dir = os.path.abspath(os.path.dirname(__file__))
@@ -169,5 +168,3 @@ def test_process_table_follows_para_out(test_data_dir, tmp_path, monkeypatch):
     data = np.loadtxt(tmp_path / "zphot.out", ndmin=2)
     assert data.shape == (5, len(expected))
     assert np.allclose(data[:, 1], output["Z_BEST"], atol=1.0e-3)  # ascii rounding
-
-
