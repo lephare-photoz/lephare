@@ -133,3 +133,38 @@ def test_load_sed_list(test_data_dir):
     # Clear the copied folders
     shutil.rmtree(os.path.join(test_dir, "../tmp/seds"))
     shutil.rmtree(os.path.join(test_dir, "../data/sed/QSO/ONE_SED"))
+
+
+def test_process_table_follows_para_out(test_data_dir, tmp_path, monkeypatch):
+    """lp.process returns the PARA_OUT columns, in the same order as the ascii catalogue."""
+    test_dir = os.path.abspath(os.path.dirname(__file__))
+    monkeypatch.setenv("LEPHAREDIR", os.path.join(test_dir, "../data"))
+    monkeypatch.setenv("LEPHAREWORK", os.path.join(test_dir, "../tmp"))
+    config = lp.read_config(os.path.join(test_data_dir, "examples/COSMOS.para"))
+    # A short PARA_OUT, with scalar keywords only (one ascii column each)
+    expected = ["IDENT", "Z_BEST", "Z_MED", "CHI_BEST", "MOD_BEST", "EBV_BEST"]
+    para = tmp_path / "short.para"
+    para.write_text("\n".join(expected) + "\n")
+    config["PARA_OUT"] = str(para)
+    config["CAT_OUT"] = str(tmp_path / "zphot.out")
+    config["PDZ_OUT"] = "NONE"
+    lp.prepare(config)
+
+    input = Table.read(os.path.join(test_data_dir, "examples/COSMOS_first100specz.fits"))
+    cols = [c for c in input.colnames if not c.startswith("f") or "IB527" in c or "IB679" in c]
+    output, _ = lp.process(config, input[cols][:5], write_outputs=True)
+
+    # The returned table: the PARA_OUT keywords, followed only by the PDF_ columns of PDZ_TYPE
+    assert [c for c in output.colnames if not c.startswith("PDF_")] == expected
+    assert "Z_FLAG" not in output.colnames
+
+    # The ascii catalogue written by the C++ code has the same columns, in the same order
+    with open(tmp_path / "zphot.out") as f:
+        header = [line for line in f if line.startswith("#")]
+    i = [k for k, line in enumerate(header) if line.startswith("# Format:")][0]
+    fmt = header[i + 1].split()[1:]  # drop the leading '#'
+    assert fmt[0::2] == expected
+    assert [int(n) for n in fmt[1::2]] == list(range(1, len(expected) + 1))
+    data = np.loadtxt(tmp_path / "zphot.out", ndmin=2)
+    assert data.shape == (5, len(expected))
+    assert np.allclose(data[:, 1], output["Z_BEST"], atol=1.0e-3)  # ascii rounding
