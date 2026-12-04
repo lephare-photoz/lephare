@@ -2078,7 +2078,7 @@ void PhotoZ::run_photoz(vector<onesource*> sources, const vector<double>& a0) {
       // Fit the SED on FIR data, with the redshift fixed at zmin or zmed
       oneObj->fitIR(fullLibIR, fluxIR, validfix, fir_frsc, lcdm);
       // Compute the IR luminosities
-      oneObj->generatePDF_IR(fullLibIR);
+      oneObj->generatePDF_IR(fullLibIR, validfix);
       // Uncertainties from the bayesian method, centered on the median
       oneObj->uncertaintiesBayIR();
     }
@@ -2370,7 +2370,7 @@ void PhotoZ::physical_parameters(onesource& src) {
     // Fit the SED on FIR data, with the redshift fixed at zmin or zmed
     src.fitIR(fullLibIR, fluxIR, valid, fir_frsc, lcdm);
     // Compute the IR luminosities
-    src.generatePDF_IR(fullLibIR);
+    src.generatePDF_IR(fullLibIR, valid);
     // Uncertainties from the bayesian method, centered on the median
     src.uncertaintiesBayIR();
   }
