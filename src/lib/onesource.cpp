@@ -1524,10 +1524,15 @@ void onesource::write_pdz_header(vector<string> pdztype,
   // Loop over the PDF type wanted in output
   time_t now = time(nullptr);
   for (const auto& type : pdztype) {
+    // Check that the key exists in the map
+    auto it = maptype.find(type);
+    if (it == maptype.end()) continue;  // skipped because unknown type
+    // Save the index corresponding to the key
+    const int idx = it->second;
     stpdz[type] << "# Creation date: " << asctime(localtime(&now));
     stpdz[type] << "# Probability associated to the following steps " << endl
                 << "# Id ";
-    for (const auto& xval : pdfmap[maptype[type]].xaxis)
+    for (const auto& xval : pdfmap[idx].xaxis)
       stpdz[type] << "P" << xval << " ";
     stpdz[type] << endl;
   }
@@ -1541,8 +1546,12 @@ void onesource::write_pdz(vector<string> pdztype,
                           unordered_map<string, ofstream>& stpdz) {
   // Loop over the PDF type wanted in output
   for (const auto& type : pdztype) {
+    // Check that the keyword exist in the map
+    auto it = maptype.find(type);
+    if (it == maptype.end()) continue;  // skipped because unknown type
+    const int idx = it->second;
     stpdz[type] << setw(15) << std::fixed << setprecision(4) << spec << " ";
-    for (const auto& xval : pdfmap[maptype[type]].vPDF)
+    for (const auto& xval : pdfmap[idx].vPDF)
       stpdz[type] << setw(16) << std::scientific << xval << " ";
     stpdz[type] << endl;
   }

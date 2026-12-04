@@ -165,72 +165,75 @@ class PlotUtils:
         # Check the position of the filter is compatible with the maximum number of filter
 
         # Read the input file
-        self.Id = t["IDENT"]
-        self.zp = t["Z_BEST"]
-        self.zl68 = t["Z_BEST68_LOW"]
-        self.zu68 = t["Z_BEST68_HIGH"]
-        self.zml = t["Z_MED"]
-        self.zmll68 = t["Z_MED68_LOW"]
-        self.zmlu68 = t["Z_MED68_HIGH"]
-        self.chi = t["CHI_BEST"]
-        self.mod = t["MOD_BEST"]
-        self.law = t["EXTLAW_BEST"]
-        self.ebv = t["EBV_BEST"]
-        self.zp2 = t["Z_SEC"]
-        self.chi2 = t["CHI_SEC"]
-        self.mod2 = t["MOD_SEC"]
-        self.ebv2 = t["EBV_SEC"]
-        self.zq = t["ZQ_BEST"]
-        self.chiq = t["CHI_QSO"]
-        self.modq = t["MOD_QSO"]
-        self.mods = t["MOD_STAR"]
-        self.chis = t["CHI_STAR"]
-        self.mag = t["MAG_OBS()"][:, self.sel_filt]
-        self.magu = t["MAG_OBS()"][:, self.uFilt]
-        self.magb = t["MAG_OBS()"][:, self.bFilt]
-        self.magr = t["MAG_OBS()"][:, self.rFilt]
-        self.magz = t["MAG_OBS()"][:, self.zFilt]
-        self.magj = t["MAG_OBS()"][:, self.jFilt]
-        self.magk = t["MAG_OBS()"][:, self.kFilt]
-        self.mabsu = t["MAG_ABS()"][:, self.uFilt]
-        self.mabsb = t["MAG_ABS()"][:, self.bFilt]
-        self.mabsr = t["MAG_ABS()"][:, self.rFilt]
-        self.mabsz = t["MAG_ABS()"][:, self.zFilt]
-        self.mabsj = t["MAG_ABS()"][:, self.jFilt]
-        self.mabsk = t["MAG_ABS()"][:, self.kFilt]
-        self.scale = t["SCALE_BEST"]
-        self.nbFilt = t["NBAND_USED"]
-        self.context = t["CONTEXT"]
-        self.zs = t["ZSPEC"]
-        self.ageb = t["AGE_BEST"]
-        self.agel = t["AGE_INF"]
-        self.agem = t["AGE_MED"]
-        self.ages = t["AGE_SUP"]
-        self.ldustb = t["LDUST_BEST"]
-        self.ldustl = t["LDUST_INF"]
-        self.ldustm = t["LDUST_MED"]
-        self.ldusts = t["LDUST_SUP"]
-        self.ltirb = t["LUM_TIR_BEST"]
-        self.ltirl = t["LUM_TIR_INF"]
-        self.ltirm = t["LUM_TIR_MED"]
-        self.ltirs = t["LUM_TIR_SUP"]
-        self.massb = t["MASS_BEST"]
-        self.massl = t["MASS_INF"]
-        self.massm = t["MASS_MED"]
-        self.masss = t["MASS_SUP"]
-        self.sfrb = t["SFR_BEST"]
-        self.sfrl = t["SFR_INF"]
-        self.sfrm = t["SFR_MED"]
-        self.sfrs = t["SFR_SUP"]
-        self.ssfrb = t["SSFR_BEST"]
-        self.ssfrl = t["SSFR_INF"]
-        self.ssfrm = t["SSFR_MED"]
-        self.ssfrs = t["SSFR_SUP"]
-        self.lnuv = t["LUM_NUV_BEST"]
-        self.lr = t["LUM_R_BEST"]
-        self.lk = t["LUM_K_BEST"]
-        self.pdfs = np.array(t[pdf_col])
-        self.zflag = t["Z_FLAG"] if "Z_FLAG" in t.colnames else np.zeros(len(t))
+        sentinel_val = -99.9
+        defaulta = np.full(len(t), sentinel_val)
+        defaultb = np.zeros(len(t))
+        self.Id = t["IDENT"] if "IDENT" in t.colnames else defaulta
+        self.zp = t["Z_BEST"] if "Z_BEST" in t.colnames else defaulta
+        self.zl68 = t["Z_BEST68_LOW"] if "Z_BEST68_LOW" in t.colnames else defaulta
+        self.zu68 = t["Z_BEST68_HIGH"] if "Z_BEST68_HIGH" in t.colnames else defaulta
+        self.zml = t["Z_MED"] if "Z_MED" in t.colnames else defaulta
+        self.zmll68 = t["Z_MED68_LOW"] if "Z_MED68_LOW" in t.colnames else defaulta
+        self.zmlu68 = t["Z_MED68_HIGH"] if "Z_MED68_HIGH" in t.colnames else defaulta
+        self.chi = t["CHI_BEST"] if "CHI_BEST" in t.colnames else defaulta
+        self.mod = t["MOD_BEST"] if "MOD_BEST" in t.colnames else defaulta
+        self.law = t["EXTLAW_BEST"] if "EXTLAW_BEST" in t.colnames else defaulta
+        self.ebv = t["EBV_BEST"] if "EBV_BEST" in t.colnames else defaulta
+        self.zp2 = t["Z_SEC"] if "Z_SEC" in t.colnames else defaulta
+        self.chi2 = t["CHI_SEC"] if "CHI_SEC" in t.colnames else defaulta
+        self.mod2 = t["MOD_SEC"] if "MOD_SEC" in t.colnames else defaulta
+        self.ebv2 = t["EBV_SEC"] if "EBV_SEC" in t.colnames else defaulta
+        self.zq = t["ZQ_BEST"] if "ZQ_BEST" in t.colnames else defaulta
+        self.chiq = t["CHI_QSO"] if "CHI_QSO" in t.colnames else defaulta
+        self.modq = t["MOD_QSO"] if "MOD_QSO" in t.colnames else defaulta
+        self.mods = t["MOD_STAR"] if "MOD_STAR" in t.colnames else defaulta
+        self.chis = t["CHI_STAR"] if "CHI_STAR" in t.colnames else defaulta
+        self.mag = t["MAG_OBS()"][:, self.sel_filt] if "MAG_OBS()" in t.colnames else defaulta
+        self.magu = t["MAG_OBS()"][:, self.uFilt] if "MAG_OBS()" in t.colnames else defaulta
+        self.magb = t["MAG_OBS()"][:, self.bFilt] if "MAG_OBS()" in t.colnames else defaulta
+        self.magr = t["MAG_OBS()"][:, self.rFilt] if "MAG_OBS()" in t.colnames else defaulta
+        self.magz = t["MAG_OBS()"][:, self.zFilt] if "MAG_OBS()" in t.colnames else defaulta
+        self.magj = t["MAG_OBS()"][:, self.jFilt] if "MAG_OBS()" in t.colnames else defaulta
+        self.magk = t["MAG_OBS()"][:, self.kFilt] if "MAG_OBS()" in t.colnames else defaulta
+        self.mabsu = t["MAG_ABS()"][:, self.uFilt] if "MAG_ABS()" in t.colnames else defaulta
+        self.mabsb = t["MAG_ABS()"][:, self.bFilt] if "MAG_ABS()" in t.colnames else defaulta
+        self.mabsr = t["MAG_ABS()"][:, self.rFilt] if "MAG_ABS()" in t.colnames else defaulta
+        self.mabsz = t["MAG_ABS()"][:, self.zFilt] if "MAG_ABS()" in t.colnames else defaulta
+        self.mabsj = t["MAG_ABS()"][:, self.jFilt] if "MAG_ABS()" in t.colnames else defaulta
+        self.mabsk = t["MAG_ABS()"][:, self.kFilt] if "MAG_ABS()" in t.colnames else defaulta
+        self.scale = t["SCALE_BEST"] if "SCALE_BEST" in t.colnames else defaulta
+        self.nbFilt = t["NBAND_USED"] if "NBAND_USED" in t.colnames else defaultb
+        self.context = t["CONTEXT"] if "CONTEXT" in t.colnames else defaulta
+        self.zs = t["ZSPEC"] if "ZSPEC" in t.colnames else defaulta
+        self.ageb = t["AGE_BEST"] if "AGE_BEST" in t.colnames else defaulta
+        self.agel = t["AGE_INF"] if "AGE_INF" in t.colnames else defaulta
+        self.agem = t["AGE_MED"] if "AGE_MED" in t.colnames else defaulta
+        self.ages = t["AGE_SUP"] if "AGE_SUP" in t.colnames else defaulta
+        self.ldustb = t["LDUST_BEST"] if "LDUST_BEST" in t.colnames else defaulta
+        self.ldustl = t["LDUST_INF"] if "LDUST_INF" in t.colnames else defaulta
+        self.ldustm = t["LDUST_MED"] if "LDUST_MED" in t.colnames else defaulta
+        self.ldusts = t["LDUST_SUP"] if "LDUST_SUP" in t.colnames else defaulta
+        self.ltirb = t["LUM_TIR_BEST"] if "LUM_TIR_BEST" in t.colnames else defaulta
+        self.ltirl = t["LUM_TIR_INF"] if "LUM_TIR_INF" in t.colnames else defaulta
+        self.ltirm = t["LUM_TIR_MED"] if "LUM_TIR_MED" in t.colnames else defaulta
+        self.ltirs = t["LUM_TIR_SUP"] if "LUM_TIR_SUP" in t.colnames else defaulta
+        self.massb = t["MASS_BEST"] if "MASS_BEST" in t.colnames else defaulta
+        self.massl = t["MASS_INF"] if "MASS_INF" in t.colnames else defaulta
+        self.massm = t["MASS_MED"] if "MASS_MED" in t.colnames else defaulta
+        self.masss = t["MASS_SUP"] if "MASS_SUP" in t.colnames else defaulta
+        self.sfrb = t["SFR_BEST"] if "SFR_BEST" in t.colnames else defaulta
+        self.sfrl = t["SFR_INF"] if "SFR_INF" in t.colnames else defaulta
+        self.sfrm = t["SFR_MED"] if "SFR_MED" in t.colnames else defaulta
+        self.sfrs = t["SFR_SUP"] if "SFR_SUP" in t.colnames else defaulta
+        self.ssfrb = t["SSFR_BEST"] if "SSFR_BEST" in t.colnames else defaulta
+        self.ssfrl = t["SSFR_INF"] if "SSFR_INF" in t.colnames else defaulta
+        self.ssfrm = t["SSFR_MED"] if "SSFR_MED" in t.colnames else defaulta
+        self.ssfrs = t["SSFR_SUP"] if "SSFR_SUP" in t.colnames else defaulta
+        self.lnuv = t["LUM_NUV_BEST"] if "LUM_NUV_BEST" in t.colnames else defaulta
+        self.lr = t["LUM_R_BEST"] if "LUM_R_BEST" in t.colnames else defaulta
+        self.lk = t["LUM_K_BEST"] if "LUM_K_BEST" in t.colnames else defaulta
+        self.pdfs = np.array(t[pdf_col]) if pdf_col in t.colnames else defaultb
+        self.zflag = t["Z_FLAG"] if "Z_FLAG" in t.colnames else defaultb
 
         # Define the panels with the binning in redshift an magnitude
         if len(range_z) <= 1:
@@ -1215,7 +1218,14 @@ class PlotUtils:
             ax.axis([0, 0.6, 0, 20])
 
             # new condition with the magnitude range
-            conda = self.cond & self.condgal & (self.zp > zmin) & (self.zp < zmax)
+            conda = (
+                self.cond
+                & self.condgal
+                & (self.zp > zmin)
+                & (self.zp < zmax)
+                & (self.ebv >= 0)
+                & (self.ebv < 5)
+            )
 
             # check if some objects exist
             if len(self.ebv[conda]) > 1:
