@@ -501,7 +501,7 @@ class onesource {
   /// Build the marginalized IR luminosity PDF (#pdfmap[4]) from the FIR fit
   /// @param fulllib: FIR SED library the source was fit against
   /// @param va: indices, in @p fulllib, of the valid templates
-  void generatePDF_IR(vector<SED*>& fulllib, const vector<size_t>& va);
+  void generatePDF_IR(const vector<SED*>& fulllib, const vector<size_t>& va);
   /// Compute the mode of the marginalized GAL/QSO redshift PDFs and their
   /// confidence intervals, filling #zgmode/#zqmode
   void mode();
