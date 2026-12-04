@@ -168,6 +168,7 @@ class PlotUtils:
         sentinel_val = -99.9
         defaulta = np.full(len(t), sentinel_val)
         defaultb = np.zeros(len(t))
+        defaultbb = np.zeros((len(t), 2))
         self.Id = t["IDENT"] if "IDENT" in t.colnames else defaulta
         self.zp = t["Z_BEST"] if "Z_BEST" in t.colnames else defaulta
         self.zl68 = t["Z_BEST68_LOW"] if "Z_BEST68_LOW" in t.colnames else defaulta
@@ -232,7 +233,7 @@ class PlotUtils:
         self.lnuv = t["LUM_NUV_BEST"] if "LUM_NUV_BEST" in t.colnames else defaulta
         self.lr = t["LUM_R_BEST"] if "LUM_R_BEST" in t.colnames else defaulta
         self.lk = t["LUM_K_BEST"] if "LUM_K_BEST" in t.colnames else defaulta
-        self.pdfs = np.array(t[pdf_col]) if pdf_col in t.colnames else defaultb
+        self.pdfs = np.array(t[pdf_col]) if pdf_col in t.colnames else defaultbb
         self.zflag = t["Z_FLAG"] if "Z_FLAG" in t.colnames else defaultb
 
         # Define the panels with the binning in redshift an magnitude
