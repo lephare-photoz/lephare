@@ -23,9 +23,8 @@ def test_apply_ext():
 
     sed.set_vector(x2, y2)
     sed.apply_extinction(1.0, onext)
-    res1 = sed.lamb_flux
-    print([el.lamb for el in res1])
-    res1y = [el.val for el in res1]
+    res1x, res1y = sed.data()
+    print(res1x)
     print(res1y)
     assert np.allclose(res1y, np.array(y2) / 10.0)
 
@@ -138,8 +137,9 @@ def test_emplace_back():
     sed = SED("toto", 10, "GAL")
     sed.emplace_back(100, 1)
     assert sed.size() == 1
-    assert sed.lamb_flux[0].lamb == 100
-    assert sed.lamb_flux[0].val == 1
+    x, y = sed.data()
+    assert x[0] == 100
+    assert y[0] == 1
 
 
 def test_set_vector():
@@ -150,8 +150,9 @@ def test_set_vector():
         sed.set_vector(x, np.linspace(0, 1, 500))
     sed.set_vector(x, np.ones_like(x))
     assert len(x) == sed.size()
-    for el in sed.lamb_flux:
-        assert el.val == 1
+    sedx, sedy = sed.data()
+    for yy in sedy:
+        assert yy == 1
     # test clearing
     sed.set_vector(x, x)
     assert len(x) == sed.size()
@@ -247,12 +248,6 @@ def test_sedproperties():
 
     assert sed.ltir == lp.INVALID_VAL
 
-    # need to turn qi as a vector to extract qi[2]
-    # edge = 12398.42/13.60
-    # res = sciint.quad(interp, sed.lamb_flux[0].lamb, edge, limit=500, epsabs=1.0e-4, epsrel=1.0e-4)
-    # print(sed.qi)
-    # assert res[0] == pytest.approx(sed.qi[2], res[1])
-
     sed.read(os.path.join(TESTDATADIR, "sed/dale_1.sed"))
     x, y = sed.data()
     sed.compute_luminosities()
@@ -296,20 +291,53 @@ def test_calc_ph():
         assert sed.qi[i] == pytest.approx(0.5 * (hc / e) ** 2, 1.0e-3)
 
 
+def test_compute_fluxes():
+    # compute_fluxes() had zero test coverage before this addition. Cross-check
+    # it against an independent scipy integration of the raw SED data, using
+    # the same top-hat filter trick as test_integration2.
+    sed = SED("toto", 10, "GAL")
+    sed.read(os.path.join(TESTDATADIR, "sed/o5v.sed.ext"))
+    x, y = sed.data()
+
+    def interp(z):
+        return np.interp(z, x, y, 0, 0)
+
+    c_light = 2.99792458e18  # Angstrom/s, see globals.h
+
+    for lmin, lmax in [(5000, 7000), (5001, 6999)]:
+        hat = flt(lmin, lmax, 100)
+        # top-hat filter: T=1 over [lmin, lmax], so
+        # flux = int(F dlambda) / (c * int(dlambda/lambda^2))
+        num, _ = sciint.quad(interp, lmin, lmax, limit=500, epsabs=1.0e-4, epsrel=1.0e-4)
+        denom, _ = sciint.quad(lambda z: 1.0 / z**2, lmin, lmax, limit=500)
+        expected_flux = num / (c_light * denom)
+
+        result = sed.compute_fluxes([hat])
+        assert len(result) == 1
+        assert result[0] == pytest.approx(expected_flux, rel=1e-3)
+
+    # a filter entirely outside the SED range must return NULL_FLUX, not crash
+    # NB: globals.h's INVALID_FLUX is not exposed to python, but has the same
+    # numeric value as the exposed INVALID_VAL (-9999.0)
+    out_of_range = flt(1, 2, 10)
+    result = sed.compute_fluxes([out_of_range])
+    assert result[0] == lp.INVALID_VAL
+
+
 def test_sumspectra():
     sed1 = GalSED("toto", 10)
     sed1.read(os.path.join(TESTDATADIR, "sed/o5v.sed.ext"))
     x1, y1 = sed1.data()
     sed2 = GalSED("toto", 11)
     sed1.sumSpectra(sed2, 0)  # case of empty additional sed
-    for xx1, yy1, o1 in zip(x1, y1, sed1.lamb_flux):
-        assert o1.lamb == xx1
-        assert o1.val == yy1
+    newx, newy = sed1.data()
+    assert np.all(newx == x1)
+    assert np.all(newy == y1)
     sed2.read(os.path.join(TESTDATADIR, "sed/o5v.sed.ext"))
     sed1.sumSpectra(sed2, 0)  # case of nul rescale factor
-    for xx1, yy1, o1 in zip(x1, y1, sed1.lamb_flux):
-        assert o1.lamb == xx1
-        assert o1.val == yy1
+    newx, newy = sed1.data()
+    assert np.all(newx == x1)
+    assert np.all(newy == y1)
 
     # easy case : sum the same SED with a rescal factor of 2
     # here in practice there is no interpolation and so the
@@ -342,3 +370,104 @@ def test_sumspectra():
 
     newy3 = f1(x3) + f2(x3)
     assert np.allclose(newy3, y3)
+
+
+def test_compute_magnitudes():
+    """SED.compute_magnitudes: valid, out-of-range and negative-flux branches."""
+    filters = lp.read_filters_from_file(os.path.join(TESTDATADIR, "filt", "LSST_FILTERS.dat"))
+    lam = np.linspace(2000.0, 12000.0, 2001)
+
+    # valid case: AB magnitude from the integrated flux of each filter
+    sed = SED("toto", 10, "GAL")
+    sed.set_vector(lam, 1e-17 * (lam / 5000.0) ** -2)
+    sed.compute_magnitudes(filters)
+    assert len(sed.mag) == len(filters)
+    for f, m in zip(filters, sed.mag):
+        int_flux = sed.integrateSED(f)
+        expected = -2.5 * np.log10(int_flux[3] / int_flux[1] * f.fcorr) - 48.6
+        assert m == pytest.approx(expected, abs=1e-10)
+        assert np.isfinite(m)
+
+    # magnitudes are appended to the existing ones
+    sed.compute_magnitudes(filters)
+    assert len(sed.mag) == 2 * len(filters)
+    assert list(sed.mag[: len(filters)]) == list(sed.mag[len(filters) :])
+
+    # SED not covering the filters: invalid magnitude
+    sed = SED("toto", 10, "GAL")
+    lam_short = np.linspace(2000.0, 2500.0, 51)
+    sed.set_vector(lam_short, np.ones_like(lam_short))
+    sed.compute_magnitudes(filters)
+    assert list(sed.mag) == [lp.INVALID_VAL] * len(filters)
+
+    # negative integrated flux: faint-limit magnitude
+    sed = SED("toto", 10, "GAL")
+    sed.set_vector(lam, -np.ones_like(lam))
+    sed.compute_magnitudes(filters)
+    assert list(sed.mag) == [1000.0] * len(filters)
+
+
+def _integrate_reference(sx, sy, fx, fy):
+    """Independent numpy implementation of SED.integrateSED."""
+    c = 2.99792458e18
+    lo, hi = max(sx[0], fx[0]), min(sx[-1], fx[-1])
+    x = np.union1d(sx, fx)
+    x = x[(x >= lo) & (x <= hi)]
+    f = np.interp(x, sx, sy, 0, 0)
+    t = np.interp(x, fx, fy, 0, 0)
+    lmean = 0.5 * (x[1:] + x[:-1])
+    tmean = 0.5 * (t[1:] + t[:-1])
+    fmean = 0.5 * (f[1:] + f[:-1])
+    tmp = tmean * np.diff(x)
+    r5 = np.sum(tmp / lmean**2)
+    return np.array(
+        [
+            tmp.sum(),
+            r5 * c,
+            np.sum(tmp * lmean),
+            np.sum(tmp * fmean),
+            np.sum(tmp * fmean * lmean),
+            r5,
+        ]
+    )
+
+
+def _make_flt(x, y):
+    f = flt(0.0, 1.0, 10)  # top-hat constructor needs lmin < lmax; curve replaced below
+    f.lamb_trans = [lp.oneElLambda(float(a), float(b)) for a, b in zip(x, y)]
+    return f
+
+
+def test_integrate_sed_matches_reference():
+    """Compare against numpy on random grids, including SED nodes that coincide
+    with filter nodes (exercises the deduplication of the merged grid)."""
+    rng = np.random.default_rng(42)
+    for _ in range(50):
+        fx = np.sort(rng.uniform(4000, 7000, rng.integers(5, 60)))
+        fy = rng.uniform(0, 1, fx.size)
+        n = rng.integers(20, 2000)
+        sx = np.unique(np.concatenate([rng.uniform(3000, 8000, n), fx[::2], [3000.0, 8000.0]]))
+        sy = rng.uniform(0, 5, sx.size)
+        sed = SED("toto", 10, "GAL")
+        sed.set_vector(sx, sy)
+        result = np.array(sed.integrateSED(_make_flt(fx, fy)))
+        assert result == pytest.approx(_integrate_reference(sx, sy, fx, fy), rel=1e-10)
+
+
+# def test_integrate_sed_degenerate_filters():
+#     """Filters with fewer than two distinct nodes have a zero integral (this
+#     used to underflow an unsigned index and crash)."""
+#     sx = np.linspace(1000, 9000, 4001)
+#     sed = SED("toto", 10, "GAL")
+#     sed.set_vector(sx, np.ones_like(sx))
+#     for nodes in ([5000.0], [5000.0, 5000.0]):
+#         result = sed.integrateSED(_make_flt(nodes, np.ones(len(nodes))))
+#         assert list(result) == [0.0] * 6
+
+
+def test_integrate_sed_filter_not_covered():
+    sx = np.linspace(1000, 9000, 100)
+    sed = SED("toto", 10, "GAL")
+    sed.set_vector(sx, np.ones_like(sx))
+    result = sed.integrateSED(_make_flt([20000.0, 21000.0], [1.0, 1.0]))
+    assert list(result) == [lp.INVALID_VAL] * 6

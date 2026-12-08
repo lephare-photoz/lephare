@@ -137,6 +137,25 @@ mag_gal
    * - ADD_DUSTEM
      - NO[def] or YES
      - Add the dust emission in templates when missing (using energy balance).
+   * - EXT_MW_CURVE
+     - CARDELLI[def] or NONE
+     - Extinction curve for the Milky Way extinction. Should be in $LEPHAREDIR/ext if relative.
+   * - EXT_ATMOS_CURVE
+     - NONE[def] or e.g. SB_calzetti.dat
+     - Extinction curve for the atmospheric extinction. Should be in $LEPHAREDIR/ext if relative.
+   * - APPLY_MW_EXTINCTION
+     - NONE[DEF], CLASSIC, GALAMETZ
+     - Method to apply the Milky Way extinction to the templates. If CLASSIC, the extinction is applied using the E(B-V) value and the extinction curve. If GALAMETZ, the extinction is applied using the E(B-V) value and the extinction curve, but also taking into account the SED dependence of the extinction (see Galametz et al. 2017). In this case, the MW_REFERENCE_MODEL keyword must be set to define the reference SED for which the E(B-V) value is defined.
+   * - MW_REFERENCE_MODEL
+     - sed/STAR/PICKLES/b5i.sed[DEF]
+     - Reference SED for which the E(B-V) value is defined when using the GALAMETZ method to apply the Milky Way extinction. Should be in $LEPHAREDIR if relative.
+   * - MW_GLOBAL_EBV
+     - NONE[def] or float 
+     - Global E(B-V) value to apply to all templates when using the GALAMETZ method to apply the Milky Way extinction. If 0, the E(B-V) value is read from the file defined by MW_EBV_FILE.
+   * - MW_EBV_FILE
+     - NONE[def] or string 
+     - Name of the file containing the E(B-V) values to apply to each template when using the GALAMETZ method to apply the Milky Way extinction. The file should have two columns: source ID and E(B-V) value. Should be absolute path.
+
 
 zphota
 ------
@@ -226,6 +245,9 @@ zphota
    * - MIN_THRES
      - 0.1[def]
      - Threshold for the detection of 2nd peak in normalised L(z) (between 0 and 1)
+   * - Z_FLAG_PAR
+     - NONE[def]
+     - Parameters of the redshift quality flag ``Z_FLAG``, as ``name=value`` pairs separated by commas, e.g. ``nb_peak=3,error=0.2`` (names: nb_peak, height, peak_dz, tail, n_window, peak_ratio, error, fwhm_level). Unspecified parameters keep their default value. The flag is computed only if ``Z_FLAG`` is in ``PARA_OUT``.
    * - SPEC_OUT
      - NO[def]  
      - Output files with Gal/Star/QSO spectra (one file per object) (if YES: can take a lot of disk space !)

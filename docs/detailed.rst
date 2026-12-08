@@ -693,12 +693,12 @@ vista/K                0.100            0.118    0.364
 ====================== ================ ======== ============
 
 | 
-| Col 2 : Mean atmospheric extinction (mag/airmass) using (EXT_CURVE):
+| Col 2 : Mean atmospheric extinction (mag/airmass) using (EXT_ATMOS_CURVE):
   :math:`A_{\lambda}= \int R_{\lambda} Ext(\lambda) d\lambda / \int R_{\lambda} d\lambda`
 | :math:`Ext(\lambda)` comes from any atmospheric extinction curve that
   is put in $\ *LEPHAREDIR*/ext/.
 | Col 3 : Mean galactic attenuation (in :math:`A(\lambda)/A_V`) using
-  the galactic extinction law (GAL_CURVE). Col 4 : Mean galactic
+  the galactic extinction law (EXT_MW_CURVE). Col 4 : Mean galactic
   attenuation (in :math:`A(\lambda)//E(B-V)`) as a function of color
   excess (E(B-V)) assuming :math:`A_V=R_V\times E(B-V)`.
 | For :math:`R_V` coefficients, we assume :math:`R_V=3.1` for most
@@ -1410,8 +1410,56 @@ Finally, one can modify the properties of the input library by considering emiss
 +----------------+--------------------+-----------------+-----------------+
 
 
+Milky Way Reddening
+~~~~~~~~~~~~~~~~~~~
 
-  
+Measured photometric fluxes are affected by the Milky Way extinction. Usually the inpute fluxes are 'dereddened' to account for this effect. The code can correct for this effect if the user provides the E(B-V) value for each source in the input catalog. The reddening is applied to the predicted fluxes using the MW extinction law (Seaton 1979). The reddening value can be provided in the input catalog as an additional column (format LONG) or as a separate file (see ``MW_REDDENING`` keyword). In this case, the file should contain two columns: Id and E(B-V). The Id must match the one in the input catalog.
+
+`Galametz et al. (2017) <https://www.aanda.org/articles/aa/abs/2017/02/aa29333-16/aa29333-16.html>`_ investigated the impact of SED dependent reddening on the photo-z. They found that the effect is small, but it can be significant for some specific SEDs. The code can apply a SED dependent reddening if the user provides a file with the E(B-V) values for each source. The file should contain two columns: object ID and E(B-V). The SED number must match the one in the library. It is important to note that the GALAMETZ method adds significant cpu time to all stages of the code. For large area runs where CPU time is critical we recommend using the CLASSIC method or dereddening the input catalogues.
+
+It is also possible to apply a global reddening correction to all sources in the input catalog using the keyword ``MW_EBV_FILE``. In this case, the value of E(B-V) is provided directly in the configuration file.
+
+.. list-table:: 
+   :widths: 20 10 10 55
+   :header-rows: 1
+
+   * - Parameters
+     - Type
+     - Default val.
+     - Description
+   * - EXT_MW_CURVE
+     - string
+     - CARDELLI[def] 
+       or NONE
+     - Extinction curve for the Milky Way extinction. Should be in $LEPHAREDIR/ext if relative.
+   * - EXT_ATMOS_CURVE
+     - string
+     - NONE[def] or e.g. 
+       SB_calzetti.dat
+     - Extinction curve for the atmospheric extinction. Should be in $LEPHAREDIR/ext if relative.
+   * - APPLY_MW_EXTINCTION
+     - string
+     - NONE[DEF], CLASSIC, 
+       GALAMETZ
+     - Method to apply the Milky Way extinction to the templates. If CLASSIC, the extinction is applied using the E(B-V) value and the extinction curve. If GALAMETZ, the extinction is applied using the E(B-V) value and the extinction curve, but also taking into account the SED dependence of the extinction (see Galametz et al. 2017). In this case, the MW_REFERENCE_MODEL keyword must be set to define the reference SED for which the E(B-V) value is defined.
+   * - MW_REFERENCE_MODEL
+     - string
+     - sed/STAR/PICKLES/
+       b5i.sed[DEF]
+     - Reference SED for which the E(B-V) value is defined when using the GALAMETZ method to apply the Milky Way extinction. Should be in $LEPHAREDIR if relative.
+   * - MW_GLOBAL_EBV
+     - string
+     - NONE[def] 
+       or float 
+     - Global E(B-V) value to apply to all templates when using the GALAMETZ method to apply the Milky Way extinction. If 0, the E(B-V) value is read from the file defined by MW_EBV_FILE.
+   * - MW_EBV_FILE
+     - string
+     - NONE[def] 
+       or string 
+     - Name of the file containing the E(B-V) values to apply to each template when using the GALAMETZ method to apply the Milky Way extinction. The file should have two columns: source ID and E(B-V) value. Should be absolute path.
+
+
+
 
 .. _fit:
 
@@ -2038,6 +2086,16 @@ The value indicated as ``_BEST`` in the output file are obtained using the PDF c
 All the values in the output file indicated as ``_MED`` and ``_MODE`` are derived using the Bayesian method (i.e. summing the probabilities for a given redshift or physical parameter value). In the case ``_MED`` , we provide the median of the PDF (the old name \_ML still works). In the case ``_MODE`` , we provide the main mode of the PDF.
 
 The code also searches for secondary solutions (``DZ_WIN``, ``MIN_THRES``) in the profile likelihood (but only for galaxies). The search for a secondary solution is done by imposing a minimum distance between the two peaks in the PDF (``DZ_WIN``) and a minimum value with respect to the first peak (``MIN_THRES``).
+
+**Redshift quality flag.** When ``Z_FLAG`` is requested in the output parameter file, a quality flag is computed from the marginalised galaxy redshift PDF (``BAY_ZG``). It is a sum of bits, a higher value meaning a less reliable PDF:
+
+- 1: the error (pseudo standard deviation of the PDF around its maximum) is larger than ``error`` but smaller than half of the redshift range;
+- 2: the ratio mean(PDF)/max(PDF) is larger than ``peak_ratio``;
+- 4: the probability mass outside ``n_window`` sigma around the maximum is larger than ``tail``, where sigma is the Gaussian equivalent width of the main peak, derived from its full width at ``fwhm_level`` (0.5 gives the FWHM, :math:`\sigma = {\rm FWHM}/2.355`);
+- 8: at least ``nb_peak`` peaks higher than ``height`` times the maximum and separated by at least ``peak_dz`` in redshift;
+- 16: the error is larger than half of the redshift range.
+
+A value of -99 means that the PDF is null or invalid. Peaks on the first or last sample of the redshift grid are not counted. The parameters are set with the ``Z_FLAG_PAR`` keyword, a string of comma-separated ``name=value`` pairs, e.g. ``Z_FLAG_PAR nb_peak=3,error=0.2``; the defaults are ``nb_peak=2,height=0.43,peak_dz=0.05,tail=0.23,n_window=2,peak_ratio=0.1,error=0.1,fwhm_level=0.5``. The parameters used and the version of the definition of the flag (``Z_FLAG_PAR`` line of the header of the output catalogue) are recorded in the output. The default values were set to reproduce the Python implementation described in the PR #492 and have not been recalibrated on real data: the flag should be used as a relative indicator. Version 2 of the definition replaces the least-squares Gaussian fit used for sigma in the earlier Python implementation (:meth:`lephare.PDF.compute_quality_flag`) by the width of the main peak, which is much faster and does not depend on the convergence of a fit; on a synthetic test set of 2000 PDFs the two definitions give the same flag for about 95% of the cases (all the PDFs with flag 0 in the old definition keep flag 0), the differences being concentrated on broad or multimodal PDFs. The method :meth:`lephare.PDF.plot_flag_criteria` plots a PDF together with the quantities that build the flag (Gaussian-equivalent width, core and tail mass, peak threshold and peaks, triggered bits); it is illustrated in the notebook ``Testing_fit_of_one_object_of_the_catalogue``.
 
 
 +----------------+---------------------+----------------+-------------------------------+

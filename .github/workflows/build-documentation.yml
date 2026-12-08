@@ -5,9 +5,9 @@ name: Build documentation
 
 on:
   push:
-    branches: [ main, rc1.0.0 ]
+    branches: [ main]
   pull_request:
-    branches: [ main, rc1.0.0 ]
+    branches: [ main ]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -19,12 +19,11 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-    - uses: actions/checkout@v5
+    - uses: actions/checkout@v7
       with:
         submodules: recursive
     - name: Set up Python 3.10
-      uses: actions/setup-python@v6
-      uses: actions/setup-python@v6
+      uses: actions/setup-python@v7
       with:
         python-version: '3.10'
     - name: Install dependencies
@@ -36,6 +35,9 @@ jobs:
     - name: Install notebook requirements
       run: |
         sudo apt-get install pandoc doxygen
+    - name: Generate pybind11 stub for the compiled extension
+      run: |
+        pybind11-stubgen lephare._lephare -o src
     - name: Build docs
       run: |
         sphinx-build -vvv -T -E -b html -d docs/build/doctrees ./docs docs/build/html
