@@ -66,7 +66,6 @@ default_stargal_config = {
     "MOD_EXTINC": "0,0",
     "PARA_OUT": f"{lp.LEPHAREDIR}/examples/output.para",
     "PDZ_OUT": "NONE",
-    "STAR_PDF_OUT": "NONE",
     "PDZ_TYPE": "MIN_ZG",
     "QSO_FSCALE": "1.",
     "QSO_LIB": "LIB_QSO",

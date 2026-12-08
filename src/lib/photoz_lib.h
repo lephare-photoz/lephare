@@ -45,8 +45,15 @@ class PhotoZ {
                     /// associated to the rest-frame colors.
 
   string cat, typm, catmag, cattyp, zmulti, outf, outsp, outpdz, outpdm;
-  string outpdf_star;
-  ofstream starpdf_out;
+  /// ALL_CHI_GAL/QSO/STAR: keep the chi2 of every model of the class
+  /// (index GAL/QSO/STAR) in onesource::all_chi; write them to allchi_out[t]
+  /// in write_outputs() when it is a path (not NO/YES)
+  array<bool, 3> allchi = {false, false, false};
+  array<string, 3> allchi_out;
+  /// position of each template of #lightLib within its own class
+  vector<size_t> allchi_pos;
+  /// number of templates of each class in #lightLib
+  array<size_t, 3> allchi_size = {0, 0, 0};
   vector<double> shifts0, min_err, fac_err, int_pdz, zbmin, zbmax;
   vector<flt> allFiltersAdd;
   vector<vector<int>> goodFlt;
@@ -130,6 +137,14 @@ class PhotoZ {
    * @return the per-band offset, one value per filter
    */
   vector<double> compute_offsets(vector<onesource*> adaptSources);
+
+  /*! Copy, for each class requested with ALL_CHI_GAL/QSO/STAR, the chi2 of
+   * every template of #lightLib into src->all_chi, in the library order.
+   * Templates not in @p valid (e.g. ZFIX) get HIGH_CHI2.
+   * @param src: the source that has just been fitted
+   * @param valid: indices of the templates that were fitted
+   */
+  void keep_all_chi(onesource* src, const vector<size_t>& valid);
 
   /*! Iteratively fit @p adaptSources at their spec-z and derive, for each
    * band, the median magnitude offset between the observed and predicted

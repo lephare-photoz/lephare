@@ -23,6 +23,17 @@ namespace py = pybind11;
 static_assert(PYBIND11_VERSION_MAJOR >= 2 && PYBIND11_VERSION_MINOR >= 11,
               "pybind11 headers are too old");
 
+// Copy a vector of float into a new 1D numpy array. The strides are given
+// explicitly: the bundled pybind11 computes them from the old numpy 1 layout
+// of the dtype, which gives 0 with numpy 2.
+static py::array_t<float> float_array(const std::vector<float>& v) {
+  std::vector<py::ssize_t> shape = {static_cast<py::ssize_t>(v.size())};
+  std::vector<py::ssize_t> strides = {sizeof(float)};
+  py::array_t<float> a(shape, strides);
+  std::copy(v.begin(), v.end(), a.mutable_data());
+  return a;
+}
+
 template <typename x, typename modT>
 void applySEDLibTemplate(modT& m, std::string name) {
   py::class_<SEDLib<x>>(m, name.c_str())
@@ -789,7 +800,18 @@ PYBIND11_MODULE(_lephare, mod) {
       .def_readonly("zsecProb", &onesource::zsecProb)
       .def_readonly("zsecChi2", &onesource::zsecChi2)
       .def_readonly("zsecScale", &onesource::zsecScale)
-      .def_readonly("zsecAge", &onesource::zsecAge);
+      .def_readonly("zsecAge", &onesource::zsecAge)
+      // chi2 of all the models of a class (ALL_CHI_GAL/QSO/STAR), as numpy
+      // float32 arrays in the library order (empty if not requested)
+      .def_property_readonly(
+          "all_chi_gal",
+          [](const onesource& s) { return float_array(s.all_chi[0]); })
+      .def_property_readonly(
+          "all_chi_qso",
+          [](const onesource& s) { return float_array(s.all_chi[1]); })
+      .def_property_readonly(
+          "all_chi_star",
+          [](const onesource& s) { return float_array(s.all_chi[2]); });
 
   py::class_<PDF>(mod, "PDF")
       .def(py::init<double, double, size_t>(),

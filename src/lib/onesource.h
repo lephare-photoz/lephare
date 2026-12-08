@@ -174,6 +174,10 @@ class onesource {
   /// index defined in #maptype (e.g. 0 for stellar mass, 9 for the galaxy
   /// redshift); see the onesource(pos, gridz) constructor for the binning
   unordered_map<int, PDF> pdfmap;
+  /// chi2 of every GAL/QSO/STAR template (index GAL, QSO, STAR), in the order
+  /// of the library; filled only for the classes requested with the keywords
+  /// ALL_CHI_GAL/QSO/STAR (see PhotoZ::keep_all_chi), empty otherwise
+  array<vector<float>, 3> all_chi;
   double zsec,     ///< redshift of the secondary chi2 minimum
       zsecChi2,    ///< chi2 of the secondary minimum
       zsecEbv,     ///< E(B-V) of the secondary minimum

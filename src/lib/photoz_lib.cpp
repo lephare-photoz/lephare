@@ -225,6 +225,15 @@ PhotoZ::PhotoZ(keymap& key_analysed) {
   outsp = key_analysed["SPEC_OUT"].split_string("NO", 1)[0];
   // CHI2_OUT Output the full chi2 library - NO default
   outchi = key_analysed["CHI2_OUT"].split_bool("NO", 1)[0];
+  // ALL_CHI_GAL/QSO/STAR keep the chi2 of all the models of a class in
+  // memory (YES), and also write them in a file (path) - NO default
+  const array<string, 3> allchi_keys = {"ALL_CHI_GAL", "ALL_CHI_QSO",
+                                        "ALL_CHI_STAR"};
+  for (int t = 0; t < 3; t++) {
+    string val = key_analysed[allchi_keys[t]].split_string("NO", 1)[0];
+    allchi[t] = (val != "NO");
+    allchi_out[t] = (val == "NO" || val == "YES") ? "" : val;
+  }
 
   /* FIR Libraries */
 
@@ -439,6 +448,12 @@ PhotoZ::PhotoZ(keymap& key_analysed) {
   outputHeader += "# ZFIX                   : " + bool2string(zfix) + '\n';
   outputHeader += "# SPEC_OUT               : " + outsp + '\n';
   outputHeader += "# CHI_OUT                : " + bool2string(outchi) + '\n';
+  for (int t = 0; t < 3; t++) {
+    string name = allchi_keys[t] + string(23 - allchi_keys[t].size(), ' ');
+    string val = allchi[t] ? (allchi_out[t].empty() ? "YES" : allchi_out[t])
+                           : "NO";
+    outputHeader += "# " + name + ": " + val + '\n';
+  }
   outputHeader += "# PDZ_OUT                : " + outpdz + '\n';
   outputHeader += "####################################### \n";
 
@@ -597,6 +612,8 @@ PhotoZ::PhotoZ(keymap& key_analysed) {
     }
     // Add the the SED to the light library
     lightLib.push_sed(*fullLib[i], colRF);
+    // Position of the template within its class, for ALL_CHI_*
+    allchi_pos.push_back(allchi_size[fullLib[i]->nlib]++);
   }
 // Convert the magnitude library in flux
 #ifdef _OPENMP
@@ -2015,6 +2032,8 @@ void PhotoZ::run_photoz(vector<onesource*> sources, const vector<double>& a0) {
     // chi2 is above a threshold
     oneObj->rm_discrepant(lightLib, flux, valid, bp, thresholdChi2,
                           restrict_rf);
+    // Keep the chi2 of all the models in memory (ALL_CHI_*)
+    keep_all_chi(oneObj, valid);
     // Generate the marginalized PDF (z+physical parameters) from the chi2
     // stored in each SED
     oneObj->generatePDF(lightLib, valid, colAnalysis, zfix);
@@ -2091,6 +2110,16 @@ void PhotoZ::run_photoz(vector<onesource*> sources, const vector<double>& a0) {
   return;
 }
 
+void PhotoZ::keep_all_chi(onesource* src, const vector<size_t>& valid) {
+  for (int t = 0; t < 3; t++) {
+    if (allchi[t]) src->all_chi[t].assign(allchi_size[t], HIGH_CHI2);
+  }
+  for (size_t i : valid) {
+    int t = lightLib.nlib[i];
+    if (allchi[t]) src->all_chi[t][allchi_pos[i]] = lightLib.chi2[i];
+  }
+}
+
 void PhotoZ::write_outputs(vector<onesource*> sources) {
   // CAT_OUT output  file -  zphot.out default
   string outf = ((keys["CAT_OUT"]).split_string("zphot.out", 1))[0];
@@ -2136,6 +2165,31 @@ void PhotoZ::write_outputs(vector<onesource*> sources) {
       pdf_streams[type].close();
     }
   stout.close();
+
+  // ALL_CHI_GAL/QSO/STAR given as a path: one line per source with its Id
+  // followed by the chi2 of all the models of the class, in the order of the
+  // model list written in the header
+  const array<string, 3> class_names = {"GAL", "QSO", "STAR"};
+  for (int t = 0; t < 3; t++) {
+    if (allchi_out[t].empty()) continue;
+    ofstream stall(allchi_out[t].c_str());
+    stall << "# chi2 of all the " << class_names[t]
+          << " models, one line per source: Id chi2_0 ... chi2_"
+          << allchi_size[t] - 1 << '\n';
+    stall << "# models: k lib_index nummod z ebv extlaw log_age\n";
+    for (size_t i = 0; i < lightLib.nlib.size(); i++) {
+      if (lightLib.nlib[i] != t) continue;
+      stall << "# " << allchi_pos[i] << ' ' << i << ' ' << lightLib.nummod[i]
+            << ' ' << lightLib.red[i] << ' ' << lightLib.ebv[i] << ' '
+            << lightLib.extlawId[i] << ' ' << lightLib.lgage[i] << '\n';
+    }
+    for (auto& oneObj : sources) {
+      stall << oneObj->spec;
+      for (float c : oneObj->all_chi[t]) stall << ' ' << c;
+      stall << '\n';
+    }
+    stall.close();
+  }
 
   for (auto it = fullLib.begin(); it != fullLib.end(); it++) {
     delete *it;
@@ -2225,6 +2279,8 @@ void PhotoZ::fit(onesource& src, const vector<double>& a0) {
   // Try to remove some bands to improve the chi2, only as long as the chi2
   // is above a threshold
   src.rm_discrepant(lightLib, flux, valid, bp, thresholdChi2, restrict_rf);
+  // Keep the chi2 of all the models in memory (ALL_CHI_*)
+  keep_all_chi(&src, valid);
 
   // Correct the ab magnitude based on the last fit
   // when galametz method is on

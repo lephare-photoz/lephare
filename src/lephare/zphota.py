@@ -89,6 +89,10 @@ config_keys = {
     "LIMITS_MAPP_CUT": "Used to compute z_max. Apparent mag selection used in each redshift bin.\
        Need 1 or N values.",
     "CHI2_OUT": "Flag to output the chi2 value of each template (one file per source)",
+    "ALL_CHI_GAL": "Keep the chi2 of all the GAL templates in memory (YES), and write them \
+       in an ascii file if a path is given instead of YES (one line per source). NO by default.",
+    "ALL_CHI_QSO": "Same as ALL_CHI_GAL for the QSO templates.",
+    "ALL_CHI_STAR": "Same as ALL_CHI_GAL for the STAR templates.",
     "EXT_MW_CURVE": "Extinction curve for the Milky Way extinction Should be in $LEPHAREDIR/ext \
        if relative.",
     "EXT_ATMOS_CURVE": "Extinction curve for the atmospheric extinction. Should be in \
@@ -245,6 +249,14 @@ Need 1 or N values.
 Need 1 or N values
     CHI2_OUT
             Flag to output the chi2 value of each template (one file per source)
+    ALL_CHI_GAL
+            Keep the chi2 of all the GAL templates in memory (YES), and write
+            them in an ascii file if a path is given instead of YES (one line
+            per source). NO by default.
+    ALL_CHI_QSO
+            Same as ALL_CHI_GAL for the QSO templates.
+    ALL_CHI_STAR
+            Same as ALL_CHI_GAL for the STAR templates.
     EXT_MW_CURVE:
               Extinction curve for the Milky Way extinction. Should be in
               $LEPHAREDIR/ext if relative.
