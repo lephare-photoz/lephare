@@ -65,6 +65,21 @@ requires = [
 ]
 build-backend = "setuptools.build_meta"
 
+[tool.cibuildwheel]
+manylinux-X86_64-image = "manylinux2014"
+manylinux-i686-image = "manylinux2014"
+
+[tool.cibuildwheel.macos]
+before-all = "brew install llvm libomp"
+archs = ["arm64", "x86_64"]
+
+[tool.cibuildwheel.macos.environment]
+MACOSX_DEPLOYMENT_TARGET = "14.0"
+PATH = "$(brew --prefix llvm)/bin:$PATH"
+CFLAGS = "-I /usr/local/include -I/usr/local/opt/llvm/include"
+CXXFLAGS = "-I /usr/local/include -I/usr/local/opt/llvm/include -I/opt/homebrew/opt/libomp/include -I/opt/homebrew/opt/llvm/include -I/usr/local/opt/libomp/include"
+LDFLAGS = "-L/usr/local/opt/libomp/lib -L/opt/homebrew/opt/libomp/lib -L /usr/local/lib -L/usr/local/opt/llvm/lib"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
