@@ -71,10 +71,10 @@ manylinux-i686-image = "manylinux2014"
 
 [tool.cibuildwheel.macos]
 before-all = "brew install llvm libomp"
-archs = ["arm64", "x86_64"]
+archs = ["native"]
 
 [tool.cibuildwheel.macos.environment]
-MACOSX_DEPLOYMENT_TARGET = "14.0"
+MACOSX_DEPLOYMENT_TARGET = "15.0"
 PATH = "$(brew --prefix llvm)/bin:$PATH"
 CFLAGS = "-I /usr/local/include -I/usr/local/opt/llvm/include"
 CXXFLAGS = "-I /usr/local/include -I/usr/local/opt/llvm/include -I/opt/homebrew/opt/libomp/include -I/opt/homebrew/opt/llvm/include -I/usr/local/opt/libomp/include"
