@@ -112,7 +112,7 @@ def process(
     # Write outputs if requested
     if write_outputs:
         photz.write_outputs(photozlist)
-    output = photz.build_output_tables(photozlist, para_out=None, filename=filename)
+    output = photz.build_output_tables(photozlist, para_out=photz.outpara, filename=filename)
     # Return the table and all the onesource objects
     return output, photozlist
 
