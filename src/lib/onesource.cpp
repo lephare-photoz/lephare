@@ -819,9 +819,12 @@ void onesource::fitIR(vector<SED*>& fulllibIR,
   vector<int> locInd(number_threads, -1);
 
   // Quantities identical for all templates: the distance modulus of the
-  // source and the number of bands used for the scaling
+  // source
   const double distmod_obs = lcdm.distMod(consiz);
-  const int nbusIR = accumulate(bscfir.begin(), bscfir.end(), 0);
+  // the number of bands used for the scaling
+  const int nbuscaIR = accumulate(bscfir.begin(), bscfir.end(), 0);
+  // the number of bands used for the fit
+  const int nbusIR = accumulate(busfir.begin(), busfir.end(), 0);
 
   // Compute some quantities linked to ab and sab to save computational time in
   // the fit. No need to do it every step
@@ -865,7 +868,7 @@ void onesource::fitIR(vector<SED*>& fulllibIR,
       }
       // Check that the normalisation should be computed (the scaling
       // should be free)
-      if (nbusIR < 1) {
+      if (nbuscaIR < 1) {
         if (verbose)
           cout << "WARNING: No scaling in IR " << spec << " " << nbusIR << " "
                << endl;
@@ -875,15 +878,20 @@ void onesource::fitIR(vector<SED*>& fulllibIR,
       // If one band or no free scale, use directly the scaling from the
       // template to find the best fit template
       double dmEff = dmloc;
-      if (nbusIR <= 1 || fit_frsc[0] == 'n' || fit_frsc[0] == 'N') dmEff = 1.0;
+      if (nbuscaIR <= 1 || fit_frsc[0] == 'n' || fit_frsc[0] == 'N')
+        dmEff = 1.0;
 
       double chi2loc = 0;
       // Measurement of chi^2
-      for (int k = 0; k < fluxes.size(); k++) {
-        double inter = (s2n[k] - (dmEff * fluxes[k] * dmcor * invsab[k]));
-        chi2loc += busfir[k] * inter * inter;
+      if (nbusIR > 0) {
+        for (int k = 0; k < fluxes.size(); k++) {
+          double inter = (s2n[k] - (dmEff * fluxes[k] * dmcor * invsab[k]));
+          chi2loc += busfir[k] * inter * inter;
+        }
+      } else {
+        // no bands available in FIR
+        chi2loc = HIGH_CHI2;
       }
-
       // keep track of the minimum chi2 for each object type, over the threads
       if (locChi2[thread_id] > chi2loc) {
         locChi2[thread_id] = chi2loc;
@@ -1160,7 +1168,8 @@ void onesource::generatePDF(SEDlight& lightLib, const vector<size_t>& va,
  Generate PDF marginalized over LIR
  based on the chi2 stored in the SED class
 */
-void onesource::generatePDF_IR(vector<SED*>& fulllib) {
+void onesource::generatePDF_IR(const vector<SED*>& fulllib,
+                               const vector<size_t>& va) {
   // 4:["LIR"]
   double PDFlirloc[pdfmap[4].size()];
   for (size_t i = 0; i < pdfmap[4].size(); ++i) PDFlirloc[i] = 0.0;
@@ -1172,12 +1181,10 @@ void onesource::generatePDF_IR(vector<SED*>& fulllib) {
   {
 #pragma omp for reduction(+ : PDFlirloc)
 #endif
-
-    // Loop over all SEDs
-    for (vector<SED*>::const_iterator it = fulllib.begin(); it < fulllib.end();
-         ++it) {
-      const SED* sed = *it;
-      double prob = exp(-0.5 * (sed->chi2 - chiminIR));
+    // Loop over all SEDs, which is parallelized
+    for (size_t i = 0; i < va.size(); i++) {
+      size_t il = va[i];
+      const SED* sed = fulllib[il];
 
       // Check that the model has a defined probability
       if (sed->chi2 >= 0 && sed->chi2 < HIGH_CHI2) {
@@ -1187,6 +1194,7 @@ void onesource::generatePDF_IR(vector<SED*>& fulllib) {
           if (sed->ltir > 0) {
             // Index of the considered library age into the PDF
             int pos = pdfmap[4].index(sed->ltir + log10(sed->dm));
+            double prob = exp(-0.5 * (sed->chi2 - chiminIR));
             // Sum the proba to marginalize
             PDFlirloc[pos] += prob;
           }
@@ -1516,10 +1524,15 @@ void onesource::write_pdz_header(vector<string> pdztype,
   // Loop over the PDF type wanted in output
   time_t now = time(nullptr);
   for (const auto& type : pdztype) {
+    // Check that the key exists in the map
+    auto it = maptype.find(type);
+    if (it == maptype.end()) continue;  // skipped because unknown type
+    // Save the index corresponding to the key
+    const int idx = it->second;
     stpdz[type] << "# Creation date: " << asctime(localtime(&now));
     stpdz[type] << "# Probability associated to the following steps " << endl
                 << "# Id ";
-    for (const auto& xval : pdfmap[maptype[type]].xaxis)
+    for (const auto& xval : pdfmap[idx].xaxis)
       stpdz[type] << "P" << xval << " ";
     stpdz[type] << endl;
   }
@@ -1533,8 +1546,12 @@ void onesource::write_pdz(vector<string> pdztype,
                           unordered_map<string, ofstream>& stpdz) {
   // Loop over the PDF type wanted in output
   for (const auto& type : pdztype) {
+    // Check that the keyword exist in the map
+    auto it = maptype.find(type);
+    if (it == maptype.end()) continue;  // skipped because unknown type
+    const int idx = it->second;
     stpdz[type] << setw(15) << std::fixed << setprecision(4) << spec << " ";
-    for (const auto& xval : pdfmap[maptype[type]].vPDF)
+    for (const auto& xval : pdfmap[idx].vPDF)
       stpdz[type] << setw(16) << std::scientific << xval << " ";
     stpdz[type] << endl;
   }
@@ -2216,7 +2233,6 @@ void onesource::writeSpec(vector<SED*>& fulllib, vector<SED*>& fulllibIR,
     Find the minimum and maximum lambda, to restrict the size of the SED in the
     .spec file
   */
-
   double minl = 1.e10;
   double maxl = 0;
   // Leff-2*width of the filter for the min, Leff+ 2*width for the max
@@ -2226,7 +2242,6 @@ void onesource::writeSpec(vector<SED*>& fulllib, vector<SED*>& fulllibIR,
     if (maxl < (allflt[k]).lmean + 2 * (allflt[k]).dwidth)
       maxl = (allflt[k]).lmean + 2 * (allflt[k]).dwidth;
   }
-
   /*
     GALAXY CASE
   */
@@ -2234,6 +2249,7 @@ void onesource::writeSpec(vector<SED*>& fulllib, vector<SED*>& fulllibIR,
   auto tmp = best_spec_vec(0, fulllib, lcdm, minl, maxl);
   lG = tmp.first;
   mG = tmp.second;
+
   /*
     GALAXY CASE, SECOND SOLUTION
   */

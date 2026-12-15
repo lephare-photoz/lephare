@@ -138,7 +138,6 @@ def plot_spectrum(filename):
     )
 
     # only the reliable obs mag (0<mag<35) will be plotted:
-    em = em * 2.0
     dlf = dlf / 2.0
     mag1 = mag[(mag > 0.0) & (mag < 35) & (em > -3) & (dlf > 50)]
     em1 = em[(mag > 0.0) & (mag < 35) & (em > -3) & (dlf > 50)]
@@ -178,6 +177,7 @@ def plot_spectrum(filename):
         ax1.axis([min(lf1) * 0.85, max(lf1) * 2, -0.4 * (ymin - 23.91), -0.4 * (ymax - 23.91)])
     else:
         ax1.axis([0, 100000, -0.4 * (ymin - 23.91), -0.4 * (ymax - 23.91)])
+
     ### plot SED and print info of best-fit models
     # The different colors correspond to the 6 classes:
     # GAL-1, GAL-2, GAL-FIR, GAL-STOCH, QSO, STAR
