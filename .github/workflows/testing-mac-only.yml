@@ -30,7 +30,7 @@ jobs:
 
     - name: Install brew dependencies
       run: |
-        brew install llvm libomp
+        brew install --overwrite llvm libomp
     - uses: mamba-org/setup-micromamba@v3
       with:
         environment-name: lephare-env
