@@ -668,6 +668,10 @@ struct SEDlight {
       lgssfr,          ///< log specific SFR
       ltir;            ///< IR luminosity (see SED::ltir)
   vector<array<double, 3>> colRF;  ///< rest-frame colors of each template
+  vector<double> chi2prior;  ///< per-template chi2 penalty, -2 ln(weight),
+                             ///< added in onesource::fit. Empty when no
+                             ///< prior weights are applied (see
+                             ///< PhotoZ::set_prior_weights)
 
   /*! Append the relevant attributes of a SED template to this light library
    * @param src: the SED template to append

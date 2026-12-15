@@ -509,6 +509,10 @@ void onesource::fit(SEDlight& lightLib, const vector<vector<double>>& flux,
   // Source-dependent part of the N(z) prior, computed once for all templates
   const bool use_nzprior = bp[0] >= 0;
   const NzPriorSetup nzp = use_nzprior ? nzprior_setup(bp) : NzPriorSetup();
+  // Per-template prior weights set from Python, as a chi2 penalty. Null when
+  // the prior is off, so the only cost then is one predictable branch.
+  const double* chi2prior =
+      lightLib.chi2prior.empty() ? nullptr : lightLib.chi2prior.data();
 
 #ifdef _OPENMP
   // double start = omp_get_wtime();
@@ -589,6 +593,9 @@ void onesource::fit(SEDlight& lightLib, const vector<vector<double>>& flux,
             nzprior_eval(nzp, lightLib.luv[i], lightLib.lnir[i], reds);
         chi2loc = chi2loc - 2. * log(pweight);
       }
+      // Prior weights. Skipped for rejected templates, so that a weight > 1
+      // (negative penalty) cannot bring them back below HIGH_CHI2.
+      if (chi2prior && chi2loc < HIGH_CHI2) chi2loc += chi2prior[i];
 
       // keep track of the minimum chi2 for each object type, over the threads
       if (chi2loc < HIGH_CHI2) {

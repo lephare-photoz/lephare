@@ -2241,6 +2241,41 @@ void PhotoZ::fit(onesource& src, const vector<double>& a0) {
 /*
   Associate PDF and analysis of the PDF to the source which has been fit
 */
+void PhotoZ::set_prior_weights(const vector<double>& weights) {
+  if (weights.size() != fullLib.size()) {
+    throw invalid_argument("prior weights have length " +
+                           to_string(weights.size()) + " but fullLib has " +
+                           to_string(fullLib.size()) + " templates");
+  }
+  for (const double w : weights) {
+    if (!(w >= 0) || std::isinf(w)) {
+      throw invalid_argument("prior weights must be non-negative and finite");
+    }
+  }
+  prior_weights = weights;
+  update_chi2prior();
+}
+
+void PhotoZ::set_apply_prior(const bool apply) {
+  if (apply && prior_weights.empty()) {
+    throw invalid_argument(
+        "set the prior weights before switching the prior on");
+  }
+  apply_prior = apply;
+  update_chi2prior();
+}
+
+void PhotoZ::update_chi2prior() {
+  vector<double>& chi2prior = lightLib.chi2prior;
+  chi2prior.clear();
+  if (!apply_prior) return;
+  chi2prior.resize(prior_weights.size());
+  for (size_t i = 0; i < prior_weights.size(); i++) {
+    const double w = prior_weights[i];
+    chi2prior[i] = w > 0 ? -2. * log(w) : HIGH_CHI2;
+  }
+}
+
 void PhotoZ::fit_uncertainties(onesource& src) {
   // Parabolic interpolation of the redshift
   bool zintp = keys["Z_INTERP"].split_bool("NO", 1)[0];
