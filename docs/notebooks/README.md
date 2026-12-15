@@ -14,3 +14,4 @@ Here is a biref outline of each notebook and its purpose:
 - [Example_SED_manipulation.ipynb](Example_SED_manipulation.ipynb) Demonstrates some features of the intermediate binary files created during a run.
 - [Data_retrieval.ipynb](Data_retrieval.ipynb) Example getting and retrieving data required for a run.
 - [Galametz_reddening.ipynb](Galametz_reddening.ipynbb) Example of applying SED dependent reddening.
+- [Prior_weights.ipynb](Prior_weights.ipynb) Example of a prior that weights each template, here only allowing the elliptical templates at z <= 1.
