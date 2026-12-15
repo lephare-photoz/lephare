@@ -65,6 +65,21 @@ requires = [
 ]
 build-backend = "setuptools.build_meta"
 
+[tool.cibuildwheel]
+manylinux-x86_64-image = "manylinux2014"
+manylinux-i686-image = "manylinux2014"
+skip = "*i686"
+
+[tool.cibuildwheel.macos]
+before-all = "brew install libomp"
+archs = ["native"]
+
+[tool.cibuildwheel.macos.environment]
+MACOSX_DEPLOYMENT_TARGET = "15.0"
+OpenMP_ROOT = "$(brew --prefix libomp)"
+HOMEBREW_NO_INSTALL_UPGRADE = "1"
+HOMEBREW_NO_AUTO_UPDATE = "1"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
