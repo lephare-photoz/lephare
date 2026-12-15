@@ -508,6 +508,16 @@ PYBIND11_MODULE(_lephare, mod) {
            py::call_guard<py::gil_scoped_release>(),
            "Fit every source in the list and write the configured outputs.")
       .def("fit", &PhotoZ::fit, "Fit a single source against the libraries.")
+      .def("set_prior_weights", &PhotoZ::set_prior_weights, py::arg("weights"),
+           "Set one prior weight per fullLib template, applied in the fit as "
+           "a chi2 penalty of -2 ln(weight) when apply_prior is True. A zero "
+           "weight rejects the template.")
+      .def_property_readonly("prior_weights", &PhotoZ::get_prior_weights,
+                             "The prior weights, empty if none were set.")
+      .def_property("apply_prior", &PhotoZ::get_apply_prior,
+                    &PhotoZ::set_apply_prior,
+                    "Whether the prior weights are applied in the fit "
+                    "(default False).")
       .def("fit_uncertainties", &PhotoZ::fit_uncertainties,
            "Compute the marginalized PDFs and confidence intervals for a "
            "fitted source.")

@@ -19,6 +19,7 @@ def process(
     filename=None,
     write_outputs=False,
     mw_ebv=None,
+    prior_weights=None,
 ):
     """Run all required steps to produce photometric redshift estimates
 
@@ -41,6 +42,10 @@ def process(
     mw_ebv: np.array or None
         Array of Milky Way E(B-V) values for each object in the input catalogue. This
         will be override by the global MW EBV value if set in the config.
+    prior_weights : np.array or None
+        One prior weight per template of the PhotoZ fullLib built from this
+        config, applied in the fit as a chi2 penalty of -2 ln(weight). A zero
+        weight rejects the template. If None, no prior weights are applied.
 
     Returns
     =======
@@ -71,6 +76,9 @@ def process(
 
     # initialize the photoz run
     photz = lp.PhotoZ(config)
+    if prior_weights is not None:
+        photz.set_prior_weights(np.asarray(prior_weights, dtype=float))
+        photz.apply_prior = True
 
     # Function to initialise one source
     def create_and_prep_source(i):

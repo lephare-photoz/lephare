@@ -33,6 +33,7 @@ They should all be able to run independently following installation.
     Typical use case: physical parameters <notebooks/Typical_use_case_physicalParameters>
     Detailed run <notebooks/Detailed_run>
     SED dependent reddening <notebooks/Galametz_reddening>
+    Prior weights on templates <notebooks/Prior_weights>
     Developer example: Building a list of onesources <notebooks/Building_list_of_onesources>
     Developer example: Example of usage of magSvc <notebooks/Example_of_usage_of_magSvc>
     Developer example: Data retrieval <notebooks/Data_retrieval>

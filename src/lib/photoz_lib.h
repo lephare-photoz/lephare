@@ -56,6 +56,12 @@ class PhotoZ {
   vector<opa> opaOut;
   double mw_global_ebv;
   string mwExtCurve;
+  vector<double> prior_weights;  ///< per-template prior weights, see
+                                 ///< set_prior_weights()
+  bool apply_prior = false;      ///< whether #prior_weights are applied
+  /*! Fill lightLib.chi2prior from #prior_weights if #apply_prior, else empty
+   * it */
+  void update_chi2prior();
 
  public:
   vector<vector<double>> flux,  ///< predicted flux of each GAL/QSO library
@@ -152,6 +158,21 @@ class PhotoZ {
    * \param mag_shifts: magnitude shifts to apply prior to fit (zero points)
    */
   void fit(onesource& source, const vector<double>& mag_shifts);
+
+  /*! Set a prior weight for each template of #fullLib, applied in the fit as
+   * a chi2 penalty of -2 ln(weight) when apply_prior is on. A zero weight
+   * rejects the template.
+   * \param weights: one non-negative, finite weight per #fullLib template
+   */
+  void set_prior_weights(const vector<double>& weights);
+  //! The prior weights, empty if none were set
+  const vector<double>& get_prior_weights() const { return prior_weights; }
+  /*! Switch the prior weights on or off. Off (the default), the fit is
+   * unchanged. Switching on requires weights, see set_prior_weights().
+   */
+  void set_apply_prior(const bool apply);
+  //! Whether the prior weights are applied in the fit
+  bool get_apply_prior() const { return apply_prior; }
 
   /*! Compute the fit uncertainties of a source
    * \param source: the onesource object under consideration
