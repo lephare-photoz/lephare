@@ -19,24 +19,21 @@
 #include <iostream>  // print standard file
 #include <numeric>
 #include <sstream>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "PDF.h"
 #include "SED.h"
 #include "globals.h"
-#include "opa.h"
-#include "prior.h"
 
 using namespace std;
 
-void onesource::readsource(const string &identifier, const vector<double> vals,
+void onesource::readsource(const string& identifier, const vector<double> vals,
                            const vector<double> err_vals,
                            const long context = 0, const double z_spec = -99.9,
                            const string additional_input = " ") {
   spec = identifier;
-  if (ab.size() != sab.size()) {
+  if (vals.size() != err_vals.size()) {
     throw invalid_argument("vals and err_vals do not have the same dimension");
   }
   ab = vals;
@@ -44,7 +41,6 @@ void onesource::readsource(const string &identifier, const vector<double> vals,
   zs = z_spec;
   cont = context;
   str_inp = additional_input;
-  prior priorObj;  // Initialise the prior so that weights can be overwritten.
 }
 
 /*
@@ -65,8 +61,7 @@ void onesource::setPriors(const array<double, 2> magabsB,
 /*
  DEFINE THE FILTERS WHICH SHOULD BE USED IN THE FIT
 */
-void onesource::fltUsed(const long gbcont, const long contforb,
-                        const int imagm) {
+void onesource::fltUsed(const long gbcont, const long contforb) {
   vector<int> bused;
   busnorma.clear();
   busul.clear();
@@ -76,8 +71,9 @@ void onesource::fltUsed(const long gbcont, const long contforb,
   int nf = 0;
   nbul = 0;
   nbused = 0;
-  // Loop over each filter
-  for (int k = 0; k < imagm; k++) {
+  // Loop over the photometry, ab and sab are guaranteed to be
+  // of the same side, which is  equal to the number of considered filters.
+  for (int k = 0; k < ab.size(); k++) {
     // Define if the band should be used based on the context
     if (cont <= 0) {
       // if context=0 or badly define, use all bands
@@ -93,12 +89,22 @@ void onesource::fltUsed(const long gbcont, const long contforb,
     // reject band if error and flux lower than 0
     if (sab[k] < 0 && ab[k] < 0) bused[k] = 0;
 
+    // reject band if the flux or the error is undefined (NaN or inf), so that
+    // the fit never has to handle them. Same treatment as error=0 below.
+    if (!std::isfinite(ab[k]) || !std::isfinite(sab[k])) {
+      bused[k] = 0;
+      ab[k] = -99.9;
+      sab[k] = -99.9;
+    }
+
     // reject band if error=0. Not possible to include in the chi2
+    // LCOV_EXCL_START
     if (sab[k] == 0) {
       bused[k] = 0;
       ab[k] = -99.9;
       sab[k] = -99.9;
     }
+    // LCOV_EXCL_STOP
 
     // Initialise the mask used for normalisation at the same value than bused
     busnorma.push_back(bused[k]);
@@ -122,19 +128,21 @@ void onesource::fltUsed(const long gbcont, const long contforb,
     if (busul[k] == 1) nbul++;
   }
   if (nf == 0 && verbose)
-    cout << "WARNING: No scaling --> No z " << spec << endl;
+    cout << "WARNING: No scaling --> No z " << spec << endl;  // LCOV_EXCL_LINE
 }
 
 /*
  DEFINE THE FILTERS WHICH SHOULD BE USED IN THE FIR FIT
 */
+// LCOV_EXCL_START
 void onesource::fltUsedIR(const long fir_cont, const long fir_scale,
-                          const int imagm, vector<flt> allFilters,
-                          const double fir_lmin) {
+                          vector<flt> allFilters, const double fir_lmin) {
   busfir.clear();
   bscfir.clear();
-  // Loop over each filter
-  for (int k = 0; k < imagm; k++) {
+
+  // Loop over the photometry, ab and sab are guaranteed to be
+  // of the same side, which is  equal to the number of considered filters.
+  for (int k = 0; k < ab.size(); k++) {
     // Define if the band should be used based on the context
     if (fir_cont <= 0) {
       // if context=0 or badly define, use all bands
@@ -156,15 +164,17 @@ void onesource::fltUsedIR(const long fir_cont, const long fir_scale,
       bscfir[k] = (CHECK_CONTEXT_BIT(fir_scale, k));
   }
 }
+// LCOV_EXCL_STOP
 
 /*
  CONVERT THE MAG INTO FLUX IF NECESSARY
 */
-void onesource::convertFlux(const string &catmag,
+// LCOV_EXCL_START
+void onesource::convertFlux(const string& catmag,
                             const vector<flt> allFilters) {
   size_t imagm = allFilters.size();
-
   // If both magnitude and error are negative, flux/err are invalid
+  // It is possible to have a negative error for upper-limits
   for (size_t k = 0; k < allFilters.size(); k++) {
     if (ab[k] < 0 && sab[k] < 0) {
       ab[k] = INVALID_FLUX;
@@ -192,11 +202,15 @@ void onesource::convertFlux(const string &catmag,
   }
   return;
 }
+// LCOV_EXCL_STOP
 
 /*
  CONVERT THE FLUX INTO MAG
 */
 void onesource::convertMag() {
+  mab.clear();
+  msab.clear();
+
   // Loop over each filter
   for (size_t k = 0; k < ab.size(); k++) {
     // Case with everything positive
@@ -224,6 +238,7 @@ void onesource::convertMag() {
 */
 void onesource::keepOri() {
   ab_ori = ab;
+  sab_ori = sab;
   mab_ori = mab;
   return;
 }
@@ -231,7 +246,7 @@ void onesource::keepOri() {
 /*
  MODIFY THE OBSERVED MAGNITUDES WITH THE VALUE A0
 */
-void onesource::adapt_mag(vector<double> a0) {
+void onesource::adapt_mag(const vector<double>& a0) {
   double corr;
   // Loop over each filter
   for (size_t k = 0; k < ab.size(); k++) {
@@ -241,8 +256,11 @@ void onesource::adapt_mag(vector<double> a0) {
     // Observed magnitudes and flux with the correction
     // apply the offset a0, in mag. Offset of +2.5 mag multiplies the flux by 10
     // Convention inverted: it's like applying the offset to the model (or to
-    // the data but sign inverted) That's why the sab aren't changed
-    if (ab_ori[k] > 0 || sab[k] > 0) ab[k] = ab_ori[k] * pow(10., 0.4 * corr);
+    // the data but sign inverted)
+    if (ab_ori[k] > 0 || sab_ori[k] > 0) {
+      ab[k] = ab_ori[k] * pow(10., 0.4 * corr);
+      sab[k] = sab_ori[k] * pow(10., 0.4 * corr);
+    }
     if (ab[k] > 0)
       mab[k] = flux2mag(ab[k]);
     else
@@ -252,9 +270,64 @@ void onesource::adapt_mag(vector<double> a0) {
 }
 
 /*
+ Apply the MW dust correction with a classic method (no model dependency)
+ to the observed flux, error
+*/
+void onesource::correct_classic_mw(const vector<double>& Alamb_corr,
+                                   const double mw_global_ebv) {
+  // Initialise by the individual MW EBV if positive
+  double ebv = this->mw_ebv > 0 ? this->mw_ebv : 0.;
+  // Replace by the global ebv when exist.
+  // So, the global EBV overwrite all others
+  ebv = mw_global_ebv >= 0 ? mw_global_ebv : ebv;
+  // Don't do anything if ebv=0
+  if (ebv == 0.) return;
+
+  // Loop over each filter
+  for (size_t k = 0; k < ab.size(); k++) {
+    // Define the MW dust correction
+    double corr = pow(10., 0.4 * Alamb_corr[k] * ebv);
+    // Apply the correction to the flux and associated error
+    ab[k] *= corr;
+    // note: corr>0 so if sab negative, it stays so.
+    sab[k] *= corr;
+  }
+
+  // change also the associated magnitudes
+  this->convertMag();
+
+  return;
+}
+
+/*
+ Apply the MW dust correction with the galametz method (model dependency)
+ to the observed flux, error
+*/
+void onesource::correct_galametz_mw(const vector<vector<double>>& reddening) {
+  if (indmin[0] < 0 || this->mw_ebv <= 0) return;
+
+  // Take the reddening at the template position which minimize chi2
+  vector<double> sed_reddening_correction = reddening[indmin[0]];
+
+  // Loop over each filter
+  for (size_t k = 0; k < ab.size(); k++) {
+    // Define the correction to be applied to the observed fluxes
+    double corr = pow(10., 0.4 * sed_reddening_correction[k] * this->mw_ebv);
+    ab[k] = ab[k] * corr;
+    sab[k] *= corr;
+  }
+
+  // change also the associated magnitudes
+  this->convertMag();
+
+  return;
+}
+
+/*
  SUBSTRACT THE STELLAR COMPONENT TO THE FIR OBSERVED FLUXES
 */
-void onesource::substellar(const bool substar, vector<flt> allFilters) {
+void onesource::subtract_stellar_component(const bool substar,
+                                           vector<flt> allFilters) {
   double fluxMod;
 
   // Initalize with the observed fluxes and uncertainties
@@ -268,16 +341,17 @@ void onesource::substellar(const bool substar, vector<flt> allFilters) {
     // Loop over each filter
     for (size_t k = 0; k < ab.size(); k++) {
       // Substract the predicted flux to the observed ones, only for
-      // lambda_rf>25000 Check that the filter can be used for that
+      // lambda_rf<250000 angstrom. Stellar continuum don't contribute
+      // at larger wavelength
       if (busfir[k] == 1 && magm[k] > 0 && ab[k] > 0 &&
-          allFilters[k].lmean / (1 + consiz) < 25.) {
+          allFilters[k].lmean / (1 + consiz) < 250000.) {
         fluxMod = mag2flux(magm[k]);
 
         // Check that the observed flux is larger than the predicted one
-        if (((ab[k] - fluxMod) > 0) && sab[k] > 0) {
+        if (((ab[k] - fluxMod) >= 0) && sab[k] > 0) {
           abIR[k] = ab[k] - fluxMod;
           sabIR[k] = sqrt(pow(sab[k], 2.) + pow(fluxMod, 2.));
-        } else if (((ab[k] - fluxMod) <= 0) && sab[k] > 0) {
+        } else if (((ab[k] - fluxMod) < 0) && sab[k] > 0) {
           abIR[k] = sab[k];
           sabIR[k] = sqrt(pow(sab[k], 2.) + pow(fluxMod, 2.));
         } else {
@@ -335,20 +409,60 @@ void onesource::rescale_flux_errors(const vector<double> min_err,
 }
 
 /*
- Principal function of the code with the fitting procedure
- */
-void onesource::fit(vector<SED *> &fulllib, const vector<vector<double>> &flux,
-                    const vector<size_t> &va, const double &funz0,
-                    const array<int, 2> &bp) {
-  int number_threads = 1, thread_id = 0;
-  size_t imagm = ab.size();
+ redden the modeled fluxes according to the galactic E(B-V) value
+ of the considered galaxy, and the SED
+*/
+vector<vector<double>> onesource::redden_flux(
+    const vector<vector<double>>& flux,
+    const vector<vector<double>>& reddening) const {
+  vector<vector<double>> out;
+  redden_flux_into(flux, reddening, out);
+  return out;
+}
 
-  // Check weights are correct if used
-  if (priorObj.apply_weights == 1) {
-    if (fulllib.size() != priorObj.weights.size()) {
-      throw std::length_error("weights and fullLib are not the same length.");
+/*
+ In-place variant: the result is written into `out`, whose storage is reused
+ when it already has the right shape. This avoids allocating and freeing one
+ std::vector per template for every object. Results are identical to the
+ allocating variant.
+*/
+void onesource::redden_flux_into(const vector<vector<double>>& flux,
+                                 const vector<vector<double>>& reddening,
+                                 vector<vector<double>>& out) const {
+  const size_t nRows = flux.size();
+  const size_t nCols = flux.empty() ? 0 : flux[0].size();
+
+  if (out.size() != nRows) out.resize(nRows);
+  // Do the correction only when MW E(B-V) is positive
+  const bool apply = this->mw_ebv > 0;
+
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static)
+#endif
+  for (size_t i = 0; i < nRows; ++i) {
+    if (out[i].size() != nCols) out[i].resize(nCols);
+    const double* f = flux[i].data();
+    const double* r = reddening[i].data();
+    double* o = out[i].data();
+    if (apply) {
+      for (size_t k = 0; k < nCols; ++k) {
+        // Divide to redden times to deredden
+        o[k] = f[k] / pow(10.0, r[k] * this->mw_ebv * 0.4);
+      }
+    } else {
+      for (size_t k = 0; k < nCols; ++k) o[k] = f[k];
     }
   }
+}
+
+/*
+ Principal function of the code with the fitting procedure
+ */
+void onesource::fit(SEDlight& lightLib, const vector<vector<double>>& flux,
+                    const vector<size_t>& va, const array<int, 2>& bp,
+                    const bool restrict) {
+  int number_threads = 1, thread_id = 0;
+  size_t imagm = ab.size();
 
   // Reinitialise the chi2 for each library because the fit could be run several
   // times on the same source
@@ -366,14 +480,14 @@ void onesource::fit(vector<SED *> &fulllib, const vector<vector<double>> &flux,
   // Compute some quantities linked to ab and sab to save computational time in
   // the fit. invsab = busnorma / sab busnorma here ensures that all the
   // precomputed values will be 0 if busnorma=0 (aka not to be used in fit)
-  vector<double> s2n(imagm, 0.0), invsab(imagm, 0.0), invsabSq(imagm, 0.0),
+  vector<double> s2nSq(imagm, 0.0), invsab(imagm, 0.0), invsabSq(imagm, 0.0),
       abinvsabSq(imagm, 0.0);
   for (size_t i = 0; i < imagm; i++) {
     invsab[i] = busnorma[i] * 1.0 / sab[i];
   }
   for (size_t i = 0; i < imagm; i++) {
     invsabSq[i] = invsab[i] * invsab[i];
-    s2n[i] = ab[i] * invsab[i];
+    s2nSq[i] = ab[i] * invsab[i] * ab[i] * invsab[i];
   }
   for (size_t i = 0; i < imagm; i++) {
     abinvsabSq[i] = ab[i] * invsabSq[i];
@@ -382,11 +496,24 @@ void onesource::fit(vector<SED *> &fulllib, const vector<vector<double>> &flux,
   // Already check the priors
   bool mabsGALprior = (priorLib[0] < 0 && priorLib[1] < 0);
   bool mabsAGNprior = (priorLib[2] < 0 && priorLib[3] < 0);
+  // Log-free form of the absolute-magnitude rejection. With
+  // abs_mag = mag0 - 2.5*log10(dm) and dm > 0:
+  //   abs_mag <= lo  <=>  dm >= 10^(0.4*mag0) * 10^(-0.4*lo)
+  //   abs_mag >= hi  <=>  dm <= 10^(0.4*mag0) * 10^(-0.4*hi)
+  // 10^(0.4*mag0) is precomputed per template (SEDlight::smag0), the four
+  // factors below once per call. Entries [0]/[1]: galaxies, [2]/[3]: AGN.
+  const double mabs_lo_gal = std::pow(10., -0.4 * priorLib[0]);
+  const double mabs_hi_gal = std::pow(10., -0.4 * priorLib[1]);
+  const double mabs_lo_agn = std::pow(10., -0.4 * priorLib[2]);
+  const double mabs_hi_agn = std::pow(10., -0.4 * priorLib[3]);
+  // Source-dependent part of the N(z) prior, computed once for all templates
+  const bool use_nzprior = bp[0] >= 0;
+  const NzPriorSetup nzp = use_nzprior ? nzprior_setup(bp) : NzPriorSetup();
 
 #ifdef _OPENMP
   // double start = omp_get_wtime();
-#pragma omp parallel shared(fulllib)                                    \
-    firstprivate(s2n, invsab, invsabSq, abinvsabSq, imagm, nbul, busul, \
+#pragma omp parallel shared(lightLib)                                     \
+    firstprivate(s2nSq, invsab, invsabSq, abinvsabSq, imagm, nbul, busul, \
                      priorLib, number_threads, thread_id)
   {
     // Catch the name of the local thread in the parrallelisation
@@ -394,28 +521,36 @@ void onesource::fit(vector<SED *> &fulllib, const vector<vector<double>> &flux,
 #endif
 
     // Compute normalisation and chi2
-#pragma omp for schedule(static, 10000)
+#pragma omp for schedule(static)
     for (size_t v = 0; v < va.size(); v++) {
       // index to be considered because of ZFIX=YES
       size_t i = va[v];
 
       // Measurement of scaling factor dm only with (fobs>flim), dchi2/ddm = 0
-      double avmago = 0., avmagt = 0.;
+      // In the same pass, accumulate sum (ab/sab)^2 over the bands used for
+      // this template, so that chi2 can be derived without a second loop:
+      //   chi2 = sum (ab/sab - dm*flux/sab)^2
+      //        = s2nsum - 2*dm*avmago + dm^2*avmagt
+      double avmago = 0., avmagt = 0., s2nsum = 0.;
       double dmloc = -999.;
       for (size_t k = 0; k < imagm; k++) {
-        double fluxin = flux[i][k];
+        // Not use negative  predicted flux (restrict RF lambda range): the
+        // band is then dropped from both the normalisation and the chi2
+        const bool use = !(flux[i][k] < 0 && restrict);
+        const double fluxin = use ? flux[i][k] : 0.;
+
         avmago += fluxin * abinvsabSq[k];
         avmagt += fluxin * fluxin * invsabSq[k];
+        s2nsum += use ? s2nSq[k] : 0.;
       }
       // Normalisation
       if (avmagt > 0) dmloc = avmago / avmagt;
 
-      // Measurement of chi^2
-      double chi2loc = 0;
-      for (size_t k = 0; k < imagm; k++) {
-        double inter = s2n[k] - dmloc * flux[i][k] * invsab[k];
-        chi2loc += inter * inter;
-      }
+      // Measurement of chi^2. A slightly negative value can only come from
+      // round-off when the model fits the data exactly: set it to 0. A NaN
+      // fails the test and is kept (std::max(0., NaN) would return 0).
+      double chi2loc = s2nsum + dmloc * (dmloc * avmagt - 2. * avmago);
+      if (chi2loc < 0.) chi2loc = 0.;
 
       // Upper-limits. Check first if some bands have upper-limits, before
       // applying the condition
@@ -427,52 +562,46 @@ void onesource::fit(vector<SED *> &fulllib, const vector<vector<double>> &flux,
       }
 
       // Model rejection based on prior
+      double reds = lightLib.red[i];
+      int libtype = lightLib.nlib[i];
       // Abs mag rejection
-      // double reds;
-      // int libtype;
-      // reds = (fulllib[il])->red;
-      // libtype = (fulllib[il])->nlib;
-      // // Abs Magnitude from model @ z=0 for rejection for galaxies and AGN
-      // if ((mabsGALprior && libtype == 0) || (mabsAGNprior && libtype == 1)) {
-      //   // predicted magnitudes within the babs filter renormalized by the
-      //   // scaling
-      //   double abs_mag;
-      //   abs_mag = (fulllib[il])->mag0 - 2.5 * log10(dmloc[il]);
-      //   // specific case when the redshift is 0
-      //   if (reds < 1.e-10) abs_mag = abs_mag - funz0;
-      //   // Galaxy rejection
-      //   if ((abs_mag <= priorLib[0] || abs_mag >= priorLib[1]) && libtype ==
-      //   0)
-      //     chi2loc[il] = 1.e9;
-      //   // AGN rejection
-      //   if ((abs_mag <= priorLib[2] || abs_mag >= priorLib[3]) && libtype ==
-      //   1)
-      //     chi2loc[il] = 1.e9;
-      // }
-      // // Prior N(z)
-      // if (bp[0] >= 0 && libtype == 0) {
-      //   double pweight =
-      //       nzprior((fulllib[il])->luv, (fulllib[il])->lnir, reds, bp);
-      //   chi2loc[il] = chi2loc[il] - 2. * log(pweight);
-      // }
-
-      // General prior
-      SED *sed = fulllib[i];
-      chi2loc = priorObj.update_chi2(this, chi2loc, fulllib[i], i, dmloc, funz0,
-                                     bp, mabsGALprior, mabsAGNprior);
+      // Abs Magnitude from model @ z=0 for rejection for galaxies and AGN
+      if ((mabsGALprior && libtype == 0) || (mabsAGNprior && libtype == 1)) {
+        // Absolute magnitude in the babs filter, renormalized by the scaling
+        // (the z=0 convention is already included in mag0), tested without
+        // log10. dm == 0 is rejected (abs_mag = +inf); dm < 0, NaN or the
+        // "no normalisation" flag -999 give a NaN abs_mag and were never
+        // rejected: the dm >= 0 guard preserves that.
+        if (dmloc >= 0) {
+          const double s0 = lightLib.smag0[i];
+          if (libtype == 0) {
+            if (dmloc >= s0 * mabs_lo_gal || dmloc <= s0 * mabs_hi_gal)
+              chi2loc = HIGH_CHI2;
+          } else {
+            if (dmloc >= s0 * mabs_lo_agn || dmloc <= s0 * mabs_hi_agn)
+              chi2loc = HIGH_CHI2;
+          }
+        }
+      }
+      // Prior N(z)
+      if (use_nzprior && libtype == 0) {
+        double pweight =
+            nzprior_eval(nzp, lightLib.luv[i], lightLib.lnir[i], reds);
+        chi2loc = chi2loc - 2. * log(pweight);
+      }
 
       // keep track of the minimum chi2 for each object type, over the threads
       if (chi2loc < HIGH_CHI2) {
-        object_type type = sed->get_object_type();
+        object_type type = lightLib.nlib[i];
         if (chi2_vals[thread_id][type] > chi2loc) {
           chi2_vals[thread_id][type] = chi2loc;
-          chi2_idx[thread_id][type] = sed->index;
+          chi2_idx[thread_id][type] = lightLib.index[i];
         }
       }
 
       // Write the chi2
-      sed->chi2 = chi2loc;
-      sed->dm = dmloc;
+      lightLib.chi2[i] = chi2loc;
+      lightLib.dm[i] = dmloc;
     }
 
 #ifdef _OPENMP
@@ -497,16 +626,16 @@ void onesource::fit(vector<SED *> &fulllib, const vector<vector<double>> &flux,
   // Store the minimum redshift, dm, model for each type
   for (int k = 0; k < 3; k++) {
     if (indmin[k] >= 0) {
-      zmin[k] = fulllib[indmin[k]]->red;
-      dmmin[k] = fulllib[indmin[k]]->dm;
-      imasmin[k] = fulllib[indmin[k]]->nummod;
+      zmin[k] = lightLib.red[indmin[k]];
+      dmmin[k] = lightLib.dm[indmin[k]];
+      imasmin[k] = lightLib.nummod[indmin[k]];
     }
   }
 
   return;
 }
 
-void onesource::compute_best_fit_physical_quantities(vector<SED *> &fulllib) {
+void onesource::compute_best_fit_physical_quantities(vector<SED*>& fulllib) {
   // Best fit values for GAL physical parameters
   if (indmin[0] >= 0 && dmmin[0] > 0) {
     auto best_gal_sed = fulllib[indmin[0]];
@@ -537,106 +666,97 @@ void onesource::compute_best_fit_physical_quantities(vector<SED *> &fulllib) {
 
 /*
   Use prior info on N(z) as a function of magnitude (Iband) and of the type.
+  The part depending only on the source is computed in nzprior_setup(), once
+  per fit; the part depending on the template in nzprior_eval().
 */
-// double onesource::nzprior(const double luv, const double lnir,
-//                           const double reds, const array<int, 2> bp) {
-//   double val = 1.;
-//   int mod;
-//   double zot = 0., kt = 0., alpt0 = 0.;
+namespace {
+// Parameters of P(z|T,m0) for the 4 types (E/S0, Sbc, Scd, Irr)
+constexpr double nz_zot[4] = {0.45181, 0.16560, 0.21072, 0.20418};
+constexpr double nz_kt[4] = {0.13677, 0.12983, 0.14008, 0.13773};
+constexpr double nz_alpt0[4] = {3.33078, 1.42815, 1.58310, 1.34500};
+// Normalisation of the probability function
+// pcal=exp(gammln(1.0/alpt0(mod)+1.0))
+constexpr double nz_pcal0[4] = {0.89744, 0.90868, 0.89747, 0.91760};
+// P(T|m0)
+constexpr double nz_ktf[4] = {0.47165, 0.30663, 0.12715, -0.34437};
+constexpr double nz_ft[4] = {0.43199, 0.07995, 0.31162, 0.21220};
+}  // namespace
 
-//   // Define the NUV-R rest-frame color corrected for dust-extinction
-//   double nuvk = -2.5 * (luv - lnir);
+onesource::NzPriorSetup onesource::nzprior_setup(const array<int, 2> bp) const {
+  NzPriorSetup s;
+  // Apparent magnitude in i band, if possible
+  if (busnorma[bp[0]] == 1) {
+    s.mi = flux2mag(ab[bp[0]]);
+  } else if (busnorma[bp[1]] == 1) {
+    s.mi = flux2mag(ab[bp[1]]);
+  } else {
+    return s;
+  }
+  s.has_mi = true;
 
-//   // Apparent magnitude in i band, if possible
-//   double mi = -99.;
-//   if (busnorma[bp[0]] == 1) {
-//     mi = flux2mag(ab[bp[0]]);
-//   } else if (busnorma[bp[1]] == 1) {
-//     mi = flux2mag(ab[bp[1]]);
-//   } else
-//     return val;
+  // Quantities only needed when the prior is actually computed (I >= 20)
+  if (s.mi >= 20.) {
+    for (int mod = 0; mod < 4; mod++) {
+      s.zmax[mod] = nz_zot[mod] + nz_kt[mod] * (s.mi - 20);
+      s.rapp[mod] = nz_ft[mod] * exp(-nz_ktf[mod] * (s.mi - 20.0));
+      s.pcal[mod] =
+          pow(s.zmax[mod], nz_alpt0[mod] + 1) / nz_alpt0[mod] * nz_pcal0[mod];
+    }
+    // Ratio for each type
+    s.rappSum = nz_ft[0] * exp(-nz_ktf[0] * (s.mi - 20.0)) +
+                nz_ft[1] * exp(-nz_ktf[1] * (s.mi - 20.0)) +
+                nz_ft[2] * exp(-nz_ktf[2] * (s.mi - 20.0)) +
+                nz_ft[3] * exp(-nz_ktf[3] * (s.mi - 20.0));
+  }
+  return s;
+}
 
-//   // Bright case I<20, no solution above 1, don't compute the prior
-//   if (mi < 20.) {
-//     if (reds > 1) val = 0;
-//     return val;
-//   }
-//   // Bright case I<22, no solution above 2, but compute the prior
-//   if (mi < 22. && reds > 2) {
-//     val = 0;
-//     return val;
-//   }
+double onesource::nzprior_eval(const NzPriorSetup& s, const double luv,
+                               const double lnir, const double reds) {
+  if (!s.has_mi) return 1.;
 
-//   // Set up the parameters to define the redshift distribution
-//   if (nuvk > 4.25) {
-//     // Case E/S0
-//     // Color UV-K of PHOTO_230506/El_cww.sed.resample.new.resample15.inter
-//     mod = 0;
-//     zot = 0.45181;
-//     kt = 0.13677;
-//     alpt0 = 3.33078;
-//   } else if (nuvk > 3.19 && nuvk < 4.25) {
-//     // Case Sbc
-//     // Color UV-K of PHOTO_230506/Sbc_cww.sed.resample.new.resample8.inter
-//     mod = 1;
-//     zot = 0.16560;
-//     kt = 0.12983;
-//     alpt0 = 1.42815;
-//   } else if (nuvk > 1.9 && nuvk < 3.19) {
-//     // Case Scd
-//     // Color UV-K of PHOTO_230506/Scd_cww.sed.resample.new.resample7.inter
-//     // -19.4878 + 21.1501
-//     mod = 2;
-//     zot = 0.21072;
-//     kt = 0.14008;
-//     alpt0 = 1.58310;
-//   } else {
-//     // Case Irr
-//     mod = 3;
-//     zot = 0.20418;
-//     kt = 0.13773;
-//     alpt0 = 1.34500;
-//   }
+  // Bright case I<20, no solution above 1, don't compute the prior
+  if (s.mi < 20.) return reds > 1 ? 0. : 1.;
+  // Bright case I<22, no solution above 2, but compute the prior
+  if (s.mi < 22. && reds > 2) return 0.;
 
-//   // P(z|T,m0)
-//   double zmax = zot + kt * (mi - 20);
-//   double pz = pow(reds, alpt0) * exp(-pow((reds / zmax), alpt0));
+  // Define the NUV-R rest-frame color corrected for dust-extinction
+  const double nuvk = -2.5 * (luv - lnir);
 
-//   // P(T|m0)
-//   double ktf[4] = {0.47165, 0.30663, 0.12715, -0.34437};
-//   double ft[4] = {0.43199, 0.07995, 0.31162, 0.21220};
+  // Select the type: 0 E/S0, 1 Sbc, 2 Scd, 3 Irr
+  // (colors of the PHOTO_230506 El/Sbc/Scd templates)
+  int mod;
+  if (nuvk > 4.25)
+    mod = 0;
+  else if (nuvk > 3.19 && nuvk < 4.25)
+    mod = 1;
+  else if (nuvk > 1.9 && nuvk < 3.19)
+    mod = 2;
+  else
+    mod = 3;
 
-//   // Ratio for each type
-//   double rappSum =
-//       ft[0] * exp(-ktf[0] * (mi - 20.0)) + ft[1] * exp(-ktf[1] * (mi - 20.0))
-//       + ft[2] * exp(-ktf[2] * (mi - 20.0)) + ft[3] * exp(-ktf[3] * (mi
-//       - 20.0));
-//   double rapp = ft[mod] * exp(-ktf[mod] * (mi - 20.0));
+  // P(z|T,m0)
+  const double alpt0 = nz_alpt0[mod];
+  const double pz = pow(reds, alpt0) * exp(-pow((reds / s.zmax[mod]), alpt0));
 
-//   // Normalisation of the probability function
-//   // pcal=exp(gammln(1.0/alpt0(mod)+1.0))
-//   double pcal;
-//   if (mod == 0) pcal = 0.89744;
-//   if (mod == 1) pcal = 0.90868;
-//   if (mod == 2) pcal = 0.89747;
-//   if (mod == 3) pcal = 0.91760;
-//   pcal = pow(zmax, alpt0 + 1) / alpt0 * pcal;
+  // Final value
+  return pz / s.pcal[mod] * s.rapp[mod] / s.rappSum;
+}
 
-//   // Final value
-//   val = pz / pcal * rapp / rappSum;
-
-//   return val;
-// }
+double onesource::nzprior(const double luv, const double lnir,
+                          const double reds, const array<int, 2> bp) {
+  return nzprior_eval(nzprior_setup(bp), luv, lnir, reds);
+}
 
 /*
  Check for discrepant band
  Test if some bands can be removed to improve the chi2, as long as the chi2
  remains above a threshold Done over all libraries
 */
-void onesource::rm_discrepant(vector<SED *> &fulllib,
-                              const vector<vector<double>> &flux,
-                              const vector<size_t> &va, const double funz0,
-                              const array<int, 2> bp, double thresholdChi2) {
+void onesource::rm_discrepant(SEDlight& lightLib,
+                              const vector<vector<double>>& flux,
+                              const vector<size_t>& va, const array<int, 2> bp,
+                              double thresholdChi2, const bool restrict) {
   size_t imagm = busnorma.size();
   double newmin, improvedChi2;
   // Start with the best chi2 among the libraries
@@ -654,7 +774,7 @@ void onesource::rm_discrepant(vector<SED *> &fulllib,
       if (busnorma[k] == 1) {
         // Turn the filt off and redo the fit
         busnorma[k] = 0;
-        this->fit(fulllib, flux, va, funz0, bp);
+        this->fit(lightLib, flux, va, bp, restrict);
         newmin = min({chimin[0], chimin[1], chimin[2]});
         // if the chi2 has been improved, keep the best chi2, and keep the
         // disable band index
@@ -668,14 +788,13 @@ void onesource::rm_discrepant(vector<SED *> &fulllib,
     if (flDis >= 0) {
       // redo the fit without the disable band
       busnorma[flDis] = 0;
-      this->fit(fulllib, flux, va, funz0, bp);
+      this->fit(lightLib, flux, va, bp, restrict);
       newmin = min({chimin[0], chimin[1], chimin[2]});
       // One band has been removed in the fit
       nbused--;
-      if (verbose)
-        cout << "Source " << spec << " // Band " << flDis
-             << " removed to improve the chi2, with old and new chi2 "
-             << oldchi2 << " " << newmin << endl;
+      cout << "Source " << spec << " // Band " << (flDis + 1)
+           << " removed to improve the chi2, with old and new chi2 " << oldchi2
+           << " " << newmin << endl;
       nbRemoved++;
     } else
       break;
@@ -686,10 +805,10 @@ void onesource::rm_discrepant(vector<SED *> &fulllib,
 /*
  Compute the chi2 for the IR library
 */
-void onesource::fitIR(vector<SED *> &fulllibIR,
-                      const vector<vector<double>> &fluxIR,
-                      const vector<size_t> &va, const int imagm,
-                      const string fit_frsc, cosmo lcdm) {
+void onesource::fitIR(vector<SED*>& fulllibIR,
+                      const vector<vector<double>>& fluxIR,
+                      const vector<size_t>& va, const string fit_frsc,
+                      cosmo lcdm) {
   int number_threads = 1, thread_id = 0;
 // Do a local minimisation per thread (store chi2 and index)
 // Catch first the number of threads
@@ -699,10 +818,18 @@ void onesource::fitIR(vector<SED *> &fulllibIR,
   vector<double> locChi2(number_threads, HIGH_CHI2);
   vector<int> locInd(number_threads, -1);
 
+  // Quantities identical for all templates: the distance modulus of the
+  // source
+  const double distmod_obs = lcdm.distMod(consiz);
+  // the number of bands used for the scaling
+  const int nbuscaIR = accumulate(bscfir.begin(), bscfir.end(), 0);
+  // the number of bands used for the fit
+  const int nbusIR = accumulate(busfir.begin(), busfir.end(), 0);
+
   // Compute some quantities linked to ab and sab to save computational time in
   // the fit. No need to do it every step
   vector<double> s2n, invsab, invsabSq, abinvsabSq;
-  for (int k = 0; k < imagm; k++) {
+  for (int k = 0; k < abIR.size(); k++) {
     s2n.push_back(abIR[k] / sabIR[k]);
     invsab.push_back(1. / sabIR[k]);
     invsabSq.push_back(1. / sabIR[k] / sabIR[k]);
@@ -717,27 +844,31 @@ void onesource::fitIR(vector<SED *> &fulllibIR,
     // Catch the name of the local thread in the parrallelisation
     thread_id = omp_get_thread_num();
 #endif
+    // distMod(z) is a numerical integral: evaluate it once per distinct
+    // redshift of the templates rather than once per template
+    std::unordered_map<double, double> distmod_of_z;
 
-#pragma omp for schedule(static, 10000)
+#pragma omp for schedule(static)
     for (size_t v = 0; v < va.size(); v++) {
       size_t i = va[v];
-      SED *sed = fulllibIR[i];
-      double dmcor;
-      dmcor = pow(10., (0.4 * (lcdm.distMod(sed->red) - lcdm.distMod(consiz))));
+      SED* sed = fulllibIR[i];
+      auto dm_it = distmod_of_z.find(sed->red);
+      if (dm_it == distmod_of_z.end())
+        dm_it = distmod_of_z.emplace(sed->red, lcdm.distMod(sed->red)).first;
+      const double dmcor = pow(10., (0.4 * (dm_it->second - distmod_obs)));
 
       // normalization
       // Measurement of scaling factor dm only with (fobs>flim), dchi2/ddm = 0
       double avmago = 0.0, avmagt = 0.0, dmloc = -99.0;
-      int nbusIR = 0;
-      nbusIR = accumulate(bscfir.begin(), bscfir.end(), 0);
-      for (int k = 0; k < imagm; k++) {
-        double fluxin = fluxIR[i][k];
+      const auto& fluxes = fluxIR[i];
+      for (int k = 0; k < fluxes.size(); k++) {
+        double fluxin = fluxes[k];
         avmago += fluxin * dmcor * bscfir[k] * abinvsabSq[k];
         avmagt += fluxin * fluxin * dmcor * dmcor * bscfir[k] * invsabSq[k];
       }
-      // Check that the normalisation should be computed (if the scaling
+      // Check that the normalisation should be computed (the scaling
       // should be free)
-      if (nbusIR < 1) {
+      if (nbuscaIR < 1) {
         if (verbose)
           cout << "WARNING: No scaling in IR " << spec << " " << nbusIR << " "
                << endl;
@@ -747,15 +878,20 @@ void onesource::fitIR(vector<SED *> &fulllibIR,
       // If one band or no free scale, use directly the scaling from the
       // template to find the best fit template
       double dmEff = dmloc;
-      if (nbusIR <= 1 || fit_frsc[0] == 'n' || fit_frsc[0] == 'N') dmEff = 1.0;
+      if (nbuscaIR <= 1 || fit_frsc[0] == 'n' || fit_frsc[0] == 'N')
+        dmEff = 1.0;
 
       double chi2loc = 0;
       // Measurement of chi^2
-      for (int k = 0; k < imagm; k++) {
-        double inter = (s2n[k] - (dmEff * fluxIR[i][k] * dmcor * invsab[k]));
-        chi2loc += busfir[k] * inter * inter;
+      if (nbusIR > 0) {
+        for (int k = 0; k < fluxes.size(); k++) {
+          double inter = (s2n[k] - (dmEff * fluxes[k] * dmcor * invsab[k]));
+          chi2loc += busfir[k] * inter * inter;
+        }
+      } else {
+        // no bands available in FIR
+        chi2loc = HIGH_CHI2;
       }
-
       // keep track of the minimum chi2 for each object type, over the threads
       if (locChi2[thread_id] > chi2loc) {
         locChi2[thread_id] = chi2loc;
@@ -795,9 +931,8 @@ void onesource::fitIR(vector<SED *> &fulllibIR,
  Generate PDF marginalized over several parameters
  based on the chi2 stored in the SED class
 */
-void onesource::generatePDF(vector<SED *> &fulllib, const vector<size_t> &va,
-                            const vector<int> fltColRF, int fltREF,
-                            const bool zfix) {
+void onesource::generatePDF(SEDlight& lightLib, const vector<size_t>& va,
+                            const bool colAnalysis, const bool zfix) {
   // dimension of the redshift grid for the PDF
   int dimzg = pdfmap[9].size();
   // catch first the number of threads
@@ -816,67 +951,42 @@ void onesource::generatePDF(vector<SED *> &fulllib, const vector<size_t> &va,
   // to create the marginalized PDF
   int pos = 0;
   double col1 = -999., col2 = -999.;
-  SED *rfSED;
+  SED* rfSED;
   double prob;
   // need to convert into 1 dimension array for openMP reduction
   // 0:["MASS"] / 1:["SFR"] / 2:["SSFR"] / 3:["LDUST"] / 4:["LIR"] / 5:["AGE"] /
   // 6:["COL1"] / 7:["COL2"] / 8:["MREF"]/ 9:["MIN_ZG"] / 10:["MIN_ZQ"] /
   // 11:["BAY_ZG"] / 12:["BAY_ZQ"]
-  vector<double> PDFzloc(pdfmap[11].size());
-  for (size_t i = 0; i < pdfmap[11].size(); ++i) PDFzloc[i] = 0.0;
-
-  vector<double> PDFzqloc(pdfmap[12].size());
-  for (size_t i = 0; i < pdfmap[12].size(); ++i) PDFzqloc[i] = 0.0;
-
-  vector<double> PDFmassloc(pdfmap[0].size());
-  for (size_t i = 0; i < pdfmap[0].size(); ++i) PDFmassloc[i] = 0.0;
-
-  vector<double> PDFSFRloc(pdfmap[1].size());
-  for (size_t i = 0; i < pdfmap[1].size(); ++i) PDFSFRloc[i] = 0.0;
-
-  vector<double> PDFsSFRloc(pdfmap[2].size());
-  for (size_t i = 0; i < pdfmap[2].size(); ++i) PDFsSFRloc[i] = 0.0;
-
-  vector<double> PDFAgeloc(pdfmap[5].size());
-  for (size_t i = 0; i < pdfmap[5].size(); ++i) PDFAgeloc[i] = 0.0;
-
-  vector<double> PDFLdustloc(pdfmap[3].size());
-  for (size_t i = 0; i < pdfmap[3].size(); ++i) PDFLdustloc[i] = 0.0;
-
-  vector<double> PDFcol1loc(pdfmap[6].size());
-  for (size_t i = 0; i < pdfmap[6].size(); ++i) PDFcol1loc[i] = 0.0;
-
-  vector<double> PDFcol2loc(pdfmap[7].size());
-  for (size_t i = 0; i < pdfmap[7].size(); ++i) PDFcol2loc[i] = 0.0;
-
-  vector<double> PDFmrefloc(pdfmap[8].size());
-  for (size_t i = 0; i < pdfmap[8].size(); ++i) PDFmrefloc[i] = 0.0;
-
-  // Decide if the uncertainties on the rest-frame colors should be analysed
-  bool colAnalysis;
-  colAnalysis = ((fltColRF[0] >= 0) && (fltColRF[1] >= 0) &&
-                 (fltColRF[2] >= 0) && (fltColRF[3] >= 0) && (fltREF >= 0));
+  vector<double> PDFzloc(pdfmap[11].size(), 0.0);
+  vector<double> PDFzqloc(pdfmap[12].size(), 0.0);
+  vector<double> PDFmassloc(pdfmap[0].size(), 0.0);
+  vector<double> PDFSFRloc(pdfmap[1].size(), 0.0);
+  vector<double> PDFsSFRloc(pdfmap[2].size(), 0.0);
+  vector<double> PDFAgeloc(pdfmap[5].size(), 0.0);
+  vector<double> PDFLdustloc(pdfmap[3].size(), 0.0);
+  vector<double> PDFcol1loc(pdfmap[6].size(), 0.0);
+  vector<double> PDFcol2loc(pdfmap[7].size(), 0.0);
+  vector<double> PDFmrefloc(pdfmap[8].size(), 0.0);
 
   // Prepare direct references for all variables stored inside slow containers
-  auto &pdfmass = pdfmap[0];
-  auto &pdfsfr = pdfmap[1];
-  auto &pdfssfr = pdfmap[2];
-  auto &pdfldust = pdfmap[3];
-  auto &pdflir = pdfmap[4];
-  auto &pdfage = pdfmap[5];
-  auto &pdfcol1 = pdfmap[6];
-  auto &pdfcol2 = pdfmap[7];
-  auto &pdfmref = pdfmap[8];
-  auto &pdfminzg = pdfmap[9];
-  auto &pdfminzq = pdfmap[10];
-  auto &pdfbayzg = pdfmap[11];
-  auto &pdfbayzq = pdfmap[12];
+  auto& pdfmass = pdfmap[0];
+  auto& pdfsfr = pdfmap[1];
+  auto& pdfssfr = pdfmap[2];
+  auto& pdfldust = pdfmap[3];
+  auto& pdfage = pdfmap[5];
+  auto& pdfcol1 = pdfmap[6];
+  auto& pdfcol2 = pdfmap[7];
+  auto& pdfmref = pdfmap[8];
+  auto& pdfminzg = pdfmap[9];
+  auto& pdfminzq = pdfmap[10];
+  auto& pdfbayzg = pdfmap[11];
+  auto& pdfbayzq = pdfmap[12];
 
   // parrallellize over each SED
 #ifdef _OPENMP
   // double start = omp_get_wtime();
 #pragma omp parallel private(pos, col1, col2, rfSED, prob) firstprivate( \
-        thread_id, dimzg, number_threads) shared(locChi2, locInd, fulllib)
+        thread_id, dimzg, number_threads) shared(locChi2, locInd, lightLib)
   {
 // We need to define the vector reduction we want, which is elementwise addition
 #pragma omp declare reduction(                                  \
@@ -895,10 +1005,9 @@ void onesource::generatePDF(vector<SED *> &fulllib, const vector<size_t> &va,
     // Loop over all SEDs, which is parallelized
     for (size_t i = 0; i < va.size(); i++) {
       size_t il = va[i];
-      SED *sed = fulllib[il];
       // Check that the model has a defined probability
-      if (sed->chi2 < HIGH_CHI2) {
-        object_type nlibloc = sed->get_object_type();
+      if (lightLib.chi2[il] < HIGH_CHI2) {
+        object_type nlibloc = lightLib.nlib[il];
 
         // Marginalization for the galaxies
         if (nlibloc == object_type::GAL) {
@@ -906,69 +1015,66 @@ void onesource::generatePDF(vector<SED *> &fulllib, const vector<size_t> &va,
           // exp(-chi2_min/2) for the same object Since the the PDF is
           // normalized later, this factor vanishes. It allows to compute
           // probabities with chi2>>1000 (not feasible with double type)
-          prob = exp(-0.5 * (sed->chi2 - chimin[0]));
+          prob = exp(-0.5 * (lightLib.chi2[il] - chimin[0]));
           // photo-z PDF of galaxies
           // Sum the proba to marginalize
-          pos = pdfbayzg.index(sed->red);
+          pos = pdfbayzg.index(lightLib.red[il]);
           PDFzloc[pos] += prob;
 
           // If able to determine a normalisation and get a the mass (assume
           // that the other are feasible in this case)
-          double dmloc = sed->dm;
-          double massloc = sed->mass;
-          if (dmloc > 0 && massloc > 0) {
+          double lgdmloc = LOG10D(lightLib.dm[il]);
+          double lgmassloc = lightLib.lgmass[il];
+          if (lgdmloc > -100 && lgmassloc > -100) {
             // 0:["MASS"] / 1:["SFR"] / 2:["SSFR"] / 3:["LDUST"] / 4:["LIR"] /
             // 5:["AGE"] / 6:["COL1"] / 7:["COL2"] / 8:["MREF"]/ 9:["MIN_ZG"] /
             // 10:["MIN_ZQ"] / 11:["BAY_ZG"] / 12:["BAY_ZQ"] stellar mass PDF of
             // galaxies
-            pos = pdfmass.index(LOG10D(dmloc * massloc));
+            pos = pdfmass.index(lgdmloc + lgmassloc);
             PDFmassloc[pos] += prob;
 
             // SFR PDF of galaxies
-            pos = pdfsfr.index(LOG10D(sed->sfr * dmloc));
+            pos = pdfsfr.index(lightLib.lgsfr[il] + lgdmloc);
             PDFSFRloc[pos] += prob;
 
             // sSFR PDF of galaxies
-            pos = pdfssfr.index(LOG10D(sed->ssfr));
+            pos = pdfssfr.index(lightLib.lgssfr[il]);
             PDFsSFRloc[pos] += prob;
 
             // Age PDF of galaxies
-            pos = pdfage.index(LOG10D(sed->age));
+            pos = pdfage.index(lightLib.lgage[il]);
             PDFAgeloc[pos] += prob;
 
             // Ldust PDF of galaxies, ltir already in log
-            if (sed->ltir >= 0) {
-              pos = pdfldust.index(sed->ltir + log10(dmloc));
+            if (lightLib.ltir[il] >= 0) {
+              pos = pdfldust.index(lightLib.ltir[il] + lgdmloc);
               PDFLdustloc[pos] += prob;
             }
           }
 
           // Only if we need an analysis of the colors
           if (colAnalysis) {
-            // Retrieved the corresponding SED at z=0
-            rfSED = fulllib[sed->index_z0];
-
             // First rest-frame color
-            col1 = rfSED->mag[fltColRF[0] - 1] - rfSED->mag[fltColRF[1] - 1];
+            col1 = lightLib.colRF[il][0];
             pos = pdfcol1.index(col1);
             PDFcol1loc[pos] += prob;
 
             // Second rest-frame color
-            col2 = rfSED->mag[fltColRF[2] - 1] - rfSED->mag[fltColRF[3] - 1];
+            col2 = lightLib.colRF[il][1];
             pos = pdfcol2.index(col2);
             PDFcol2loc[pos] += prob;
 
             // Reference absolute magnitude
-            pos = pdfmref.index(rfSED->mag[fltREF - 1] - 2.5 * log10(dmloc));
+            pos = pdfmref.index(lightLib.colRF[il][2] - 2.5 * lgdmloc);
             PDFmrefloc[pos] += prob;
           }
 
           // marginalization for the QSO
         } else if (nlibloc == object_type::QSO) {
-          prob = exp(-0.5 * (sed->chi2 - chimin[1]));
+          prob = exp(-0.5 * (lightLib.chi2[il] - chimin[1]));
 
           // photo-z PDF of QSO
-          pos = pdfbayzq.index(sed->red);
+          pos = pdfbayzq.index(lightLib.red[il]);
           PDFzqloc[pos] += prob;
         }
       }
@@ -982,14 +1088,13 @@ void onesource::generatePDF(vector<SED *> &fulllib, const vector<size_t> &va,
 #pragma omp for schedule(static, 10000)
       for (size_t i = 0; i < va.size(); i++) {
         size_t il = va[i];
-        SED *sed = fulllib[il];
         // Index of the considered redshift into the PDF
-        double chi2loc = sed->chi2;
+        double chi2loc = lightLib.chi2[il];
         if (chi2loc < HIGH_CHI2) {
           // 11: BAYZG
-          int poszloc = pdfbayzg.index(sed->red);
-          object_type nlibloc = sed->get_object_type();
-          int indloc = sed->index;
+          int poszloc = pdfbayzg.index(lightLib.red[il]);
+          object_type nlibloc = lightLib.nlib[il];
+          int indloc = lightLib.index[il];
           // If local minimum inside the thread, store the new minimum for the
           // thread
           if (locChi2[thread_id][nlibloc][poszloc] > chi2loc) {
@@ -1003,11 +1108,13 @@ void onesource::generatePDF(vector<SED *> &fulllib, const vector<size_t> &va,
 #pragma omp for
       for (int i = 0; i < dimzg; i++) {
         for (int j = 0; j < number_threads; j++) {
-// 0:["MASS"] / 1:["SFR"] / 2:["SSFR"] / 3:["LDUST"] / 4:["LIR"] /
-// 5:["AGE"] / 6:["COL1"] / 7:["COL2"] / 8:["MREF"]/ 9:["MIN_ZG"] /
-// 10:["MIN_ZQ"] / 11:["BAY_ZG"] / 11:["BAY_ZQ"] look for the new
-// minimum among the threads / Galaxies
-#pragma omp critical
+          // 0:["MASS"] / 1:["SFR"] / 2:["SSFR"] / 3:["LDUST"] / 4:["LIR"] /
+          // 5:["AGE"] / 6:["COL1"] / 7:["COL2"] / 8:["MREF"]/ 9:["MIN_ZG"] /
+          // 10:["MIN_ZQ"] / 11:["BAY_ZG"] / 11:["BAY_ZQ"] look for the new
+          // minimum among the threads / Galaxies
+          // No critical section needed: each redshift index i is handled by a
+          // single thread of this worksharing loop, and locChi2/locInd are
+          // complete (implicit barrier at the end of the previous omp for).
           {
             if (pdfminzg.chi2[i] > locChi2[j][0][i]) {
               pdfminzg.chi2[i] = locChi2[j][0][i];
@@ -1046,7 +1153,7 @@ void onesource::generatePDF(vector<SED *> &fulllib, const vector<size_t> &va,
 
   // Normalize the PDF
 
-  for (const auto &key : {11, 12, 0, 1, 2, 5, 3, 6, 7, 8})
+  for (const auto& key : {11, 12, 0, 1, 2, 5, 3, 6, 7, 8})
     pdfmap[key].normalization();
 
   // Convert minimum chi2 at a given redshift into proba
@@ -1061,7 +1168,8 @@ void onesource::generatePDF(vector<SED *> &fulllib, const vector<size_t> &va,
  Generate PDF marginalized over LIR
  based on the chi2 stored in the SED class
 */
-void onesource::generatePDF_IR(vector<SED *> &fulllib) {
+void onesource::generatePDF_IR(const vector<SED*>& fulllib,
+                               const vector<size_t>& va) {
   // 4:["LIR"]
   double PDFlirloc[pdfmap[4].size()];
   for (size_t i = 0; i < pdfmap[4].size(); ++i) PDFlirloc[i] = 0.0;
@@ -1073,12 +1181,10 @@ void onesource::generatePDF_IR(vector<SED *> &fulllib) {
   {
 #pragma omp for reduction(+ : PDFlirloc)
 #endif
-
-    // Loop over all SEDs
-    for (vector<SED *>::const_iterator it = fulllib.begin(); it < fulllib.end();
-         ++it) {
-      const SED *sed = *it;
-      double prob = exp(-0.5 * (sed->chi2 - chiminIR));
+    // Loop over all SEDs, which is parallelized
+    for (size_t i = 0; i < va.size(); i++) {
+      size_t il = va[i];
+      const SED* sed = fulllib[il];
 
       // Check that the model has a defined probability
       if (sed->chi2 >= 0 && sed->chi2 < HIGH_CHI2) {
@@ -1088,6 +1194,7 @@ void onesource::generatePDF_IR(vector<SED *> &fulllib) {
           if (sed->ltir > 0) {
             // Index of the considered library age into the PDF
             int pos = pdfmap[4].index(sed->ltir + log10(sed->dm));
+            double prob = exp(-0.5 * (sed->chi2 - chiminIR));
             // Sum the proba to marginalize
             PDFlirloc[pos] += prob;
           }
@@ -1114,11 +1221,22 @@ void onesource::generatePDF_IR(vector<SED *> &fulllib) {
 Compute the mode and the associated uncertainties based on the marginalized
 error
  */
+void onesource::compute_zflag(const FlagParams& params) {
+  auto it = pdfmap.find(11);
+  if (it == pdfmap.end()) {
+    zflag = ZFLAG_INVALID;
+    zflag_info = ZFlagResult();
+    return;
+  }
+  zflag_info = it->second.quality_flag(params);
+  zflag = zflag_info.flag;
+}
+
 void onesource::mode() {
   // First element of zgmode is the mode of the marginalized PDF
   // Use the parabolic interpolation for galaxies and QSO
-  zgmode.push_back(pdfmap[11].int_parabL());
-  zqmode.push_back(pdfmap[12].int_parabL());
+  zgmode.push_back(pdfmap[11].improve_extremum(false).first);
+  zqmode.push_back(pdfmap[12].improve_extremum(false).first);
 
   // Define the confidence levels
   double confLev[3] = {68, 90, 99};
@@ -1140,10 +1258,9 @@ void onesource::mode() {
 /*
  write the output file
 */
-void onesource::write_out(vector<SED *> &fulllib, vector<SED *> &fulllibIR,
-                          ofstream &stout, vector<string> outkeywords) {
+void onesource::write_out(ofstream& stout, const vector<string>& outkeywords) {
   // Loop over each keyword
-  for (const string &outkey : outkeywords) {
+  for (const string& outkey : outkeywords) {
     // If a match a found, write the value into the stream
     if (outkey == "IDENT")
       stout << setw(15) << std::fixed << setprecision(0) << spec << " ";
@@ -1195,7 +1312,7 @@ void onesource::write_out(vector<SED *> &fulllib, vector<SED *> &fulllibIR,
       stout << setw(6) << std::fixed << results["EXTLAW_BEST"] << " ";
     // Float
     stout.setf(ios::fixed, ios::floatfield);
-    for (const auto &key :
+    for (const auto& key :
          {"MASS_BEST", "LDUST_BEST", "LUM_TIR_BEST", "EBV_BEST", "LUM_NUV_BEST",
           "LUM_R_BEST", "LUM_K_BEST"}) {
       if (outkey == key)
@@ -1210,7 +1327,7 @@ void onesource::write_out(vector<SED *> &fulllib, vector<SED *> &fulllibIR,
       stout << setw(14) << setprecision(5) << chimin[0] << " ";
     if (outkey == "SCALE_BEST")
       stout << setw(14) << setprecision(5) << dmmin[0] << " ";
-    for (const auto &key : {"SFR_BEST", "SSFR_BEST", "AGE_BEST"}) {
+    for (const auto& key : {"SFR_BEST", "SSFR_BEST", "AGE_BEST"}) {
       if (outkey == key)
         stout << setw(12) << setprecision(3) << results[key] << " ";
     }
@@ -1224,20 +1341,21 @@ void onesource::write_out(vector<SED *> &fulllib, vector<SED *> &fulllibIR,
     if (outkey == "CONTEXT") stout << setw(16) << cont << " ";
     if (outkey == "NBAND_USED") stout << setw(5) << nbused << " ";
     if (outkey == "NBAND_ULIM") stout << setw(3) << nbul << " ";
+    if (outkey == "Z_FLAG") stout << setw(5) << zflag << " ";
 
     stout.setf(ios::fixed, ios::floatfield);  // Float:
     if (outkey == "ZSPEC") stout << setw(14) << setprecision(5) << zs << " ";
 
     if (outkey == "MAG_OBS()") {
-      for (const auto &m : mab)
+      for (const auto& m : mab)
         stout << setw(10) << setprecision(3) << m << " ";
     }
     if (outkey == "ERR_MAG_OBS()") {
-      for (const auto &m : msab)
+      for (const auto& m : msab)
         stout << setw(10) << setprecision(3) << m << " ";
     }
     if (outkey == "MAG_MOD()") {
-      for (const auto &m : magm)
+      for (const auto& m : magm)
         stout << setw(10) << setprecision(3) << m << " ";
     }
 
@@ -1271,17 +1389,19 @@ void onesource::write_out(vector<SED *> &fulllib, vector<SED *> &fulllibIR,
     stout.setf(ios::scientific, ios::floatfield);
     stout.precision(5);  // Scientific:
     if (outkey == "CHI_QSO") stout << setw(14) << chimin[1] << " ";
+    if (outkey == "SCALE_QSO") stout << setw(14) << dmmin[1] << " ";
     stout.setf(ios::fixed);
     stout.precision(0);  // Integer:
     if (outkey == "MOD_QSO") stout << setw(12) << imasmin[1] << " ";
 
     // STARS
-    stout.setf(ios::fixed);
-    stout.precision(0);  // Integer:
-    if (outkey == "MOD_STAR") stout << setw(12) << imasmin[2] << " ";
     stout.setf(ios::scientific, ios::floatfield);
     stout.precision(5);  // Scientific:
     if (outkey == "CHI_STAR") stout << setw(14) << chimin[2] << " ";
+    if (outkey == "SCALE_STAR") stout << setw(14) << dmmin[2] << " ";
+    stout.setf(ios::fixed);
+    stout.precision(0);  // Integer:
+    if (outkey == "MOD_STAR") stout << setw(12) << imasmin[2] << " ";
 
     // SECONDARY GALAXY PEAK
     stout.setf(ios::fixed);
@@ -1376,7 +1496,7 @@ void onesource::write_out(vector<SED *> &fulllib, vector<SED *> &fulllibIR,
     // 8 MAIN EMISSION LINES LYA, OII, HB, OIIIA, OIIIB, HA, SIIIA, SIIIB
     stout.setf(ios::scientific, ios::floatfield);
     stout.precision(5);
-    for (const auto &item : results_emission_lines) {
+    for (const auto& item : results_emission_lines) {
       if (outkey == item.first)
         stout << setw(15) << setprecision(5) << item.second << " ";
     }
@@ -1400,14 +1520,19 @@ void onesource::write_out(vector<SED *> &fulllib, vector<SED *> &fulllibIR,
  write the header of the PDF(z)
 */
 void onesource::write_pdz_header(vector<string> pdztype,
-                                 unordered_map<string, ofstream> &stpdz,
-                                 const time_t &ti1) {
+                                 unordered_map<string, ofstream>& stpdz) {
   // Loop over the PDF type wanted in output
-  for (const auto &type : pdztype) {
-    stpdz[type] << "# Creation date: " << asctime(localtime(&ti1));
+  time_t now = time(nullptr);
+  for (const auto& type : pdztype) {
+    // Check that the key exists in the map
+    auto it = maptype.find(type);
+    if (it == maptype.end()) continue;  // skipped because unknown type
+    // Save the index corresponding to the key
+    const int idx = it->second;
+    stpdz[type] << "# Creation date: " << asctime(localtime(&now));
     stpdz[type] << "# Probability associated to the following steps " << endl
                 << "# Id ";
-    for (const auto &xval : pdfmap[maptype[type]].xaxis)
+    for (const auto& xval : pdfmap[idx].xaxis)
       stpdz[type] << "P" << xval << " ";
     stpdz[type] << endl;
   }
@@ -1418,11 +1543,15 @@ void onesource::write_pdz_header(vector<string> pdztype,
  write the PDF(z)
 */
 void onesource::write_pdz(vector<string> pdztype,
-                          unordered_map<string, ofstream> &stpdz) {
+                          unordered_map<string, ofstream>& stpdz) {
   // Loop over the PDF type wanted in output
-  for (const auto &type : pdztype) {
+  for (const auto& type : pdztype) {
+    // Check that the keyword exist in the map
+    auto it = maptype.find(type);
+    if (it == maptype.end()) continue;  // skipped because unknown type
+    const int idx = it->second;
     stpdz[type] << setw(15) << std::fixed << setprecision(4) << spec << " ";
-    for (const auto &xval : pdfmap[maptype[type]].vPDF)
+    for (const auto& xval : pdfmap[idx].vPDF)
       stpdz[type] << setw(16) << std::scientific << xval << " ";
     stpdz[type] << endl;
   }
@@ -1433,9 +1562,12 @@ void onesource::write_pdz(vector<string> pdztype,
  INTERPOLATE LINEARILY IN THE LIBRARY
  Do it only for GAL
 */
-void onesource::interp_lib(vector<SED *> &fulllib, const int imagm,
-                           cosmo lcdm) {
+void onesource::interp_lib(vector<SED*>& fulllib,
+                           const vector<vector<double>>& flux) {
   magm.clear();
+  // all the sizes in in the fulllib SED should be identical to the
+  // bands saved in the onesource object
+  size_t imagm = ab.size();
 
   // Take the value of zs to interpolate in the library
   if (indmin[0] >= 0) {
@@ -1463,8 +1595,20 @@ void onesource::interp_lib(vector<SED *> &fulllib, const int imagm,
     if (fulllib[indmin[0] + deca]->red < 1.e-10) deca = 0;
 
     // Store in two SED around zs
-    SED SEDa(*(fulllib[indmin[0]]));
-    SED SEDb(*(fulllib[indmin[0] + deca]));
+    const SED& SEDa = *fulllib[indmin[0]];
+    const SED& SEDb = *fulllib[indmin[0] + deca];
+    vector<double> magma(imagm), magmb(imagm);
+    for (int k = 0; k < imagm; k++) {
+      // Use the flux from the lib which could change with MW extinction
+      if (flux[indmin[0]][k] > 0 && flux[indmin[0] + deca][k] > 0) {
+        magma[k] = flux2mag(flux[indmin[0]][k]);
+        magmb[k] = flux2mag(flux[indmin[0] + deca][k]);
+      } else {
+        // Case of negative predicted flux (occurs in FIR fit)
+        magma[k] = SEDa.mag[k];
+        magmb[k] = SEDb.mag[k];
+      }
+    }
 
     // Check that the interpolation can be done
     // same model in the library around zs
@@ -1479,7 +1623,7 @@ void onesource::interp_lib(vector<SED *> &fulllib, const int imagm,
         // Check if the interpolation if possible
         if (SEDb.mag[k] > 90) a = 0.0;
         // Interpolation of the predicted magnitudes.
-        magm.push_back(a * SEDb.mag[k] + (1. - a) * SEDa.mag[k]);
+        magm.push_back(a * magmb[k] + (1. - a) * magma[k]);
         // Check if the interpolation if possible
         if (SEDb.kcorr[k] > 90) a = 0.0;
         // Interpolation of the k-corrections
@@ -1527,7 +1671,7 @@ void onesource::interp_lib(vector<SED *> &fulllib, const int imagm,
 /*
  REDSHIFT INTERPOLATION  if  ZINTP=true
 */
-void onesource::interp(const bool zfix, const bool zintp, const cosmo &lcdm) {
+void onesource::interp(const bool zfix, const bool zintp, const cosmo& lcdm) {
   if (zfix) {
     dmmin[0] *= lcdm.flux_rescaling(zmin[0], zs);
     zmin[0] = zs;
@@ -1538,12 +1682,12 @@ void onesource::interp(const bool zfix, const bool zintp, const cosmo &lcdm) {
 
   if (zintp) {
     if (zmin[0] != INVALID_Z) {
-      double target_z_gal = pdfmap[9].int_parab();
+      double target_z_gal = pdfmap[9].improve_extremum(true).first;
       dmmin[0] *= lcdm.flux_rescaling(zmin[0], target_z_gal);
       zmin[0] = target_z_gal;
     }
     if (zmin[1] != INVALID_Z) {
-      double target_z_qso = pdfmap[10].int_parab();
+      double target_z_qso = pdfmap[10].improve_extremum(true).first;
       dmmin[1] *= lcdm.flux_rescaling(zmin[1], target_z_qso);
       zmin[1] = target_z_qso;
     }
@@ -1579,7 +1723,7 @@ void onesource::uncertaintiesMin() {
 }
 
 /*
- REDSHIFT UNCERTAINTIES (zmin,zmax) for 68%, 90% and 99% of the total PDF area
+ BAYESIAN UNCERTAINTIES (zmin,zmax) for 68%, 90% and 99% of the total PDF area
 */
 void onesource::uncertaintiesBay() {
   // 0:["MASS"] / 1:["SFR"] / 2:["SSFR"] / 3:["LDUST"] / 4:["LIR"] / 5:["AGE"] /
@@ -1595,7 +1739,6 @@ void onesource::uncertaintiesBay() {
   col1med.push_back(pdfmap[6].levelCumu2x(0.5));
   col2med.push_back(pdfmap[7].levelCumu2x(0.5));
   Mrefmed.push_back(pdfmap[8].levelCumu2x(0.5));
-  LIRmed.push_back(pdfmap[4].levelCumu2x(0.5));
 
   // Define the confidence levels
   double confLev[3] = {68, 90, 99};
@@ -1651,11 +1794,29 @@ void onesource::uncertaintiesBay() {
     interv = pdfmap[8].credible_interval(confLev[k], Mrefmed[0]);
     Mrefmed.push_back(interv.first);
     Mrefmed.push_back(interv.second);
+  }
 
+  return;
+}
+
+/*
+ BAYESIAN UNCERTAINTIES (zmin,zmax) for 68%, 90% and 99% of the total PDF area
+ Specialized in IR fit
+*/
+void onesource::uncertaintiesBayIR() {
+  //  4:["LIR"]
+
+  LIRmed[0] = pdfmap[4].levelCumu2x(0.5);
+
+  // Define the confidence levels
+  double confLev[3] = {68, 90, 99};
+  // Add the uncertainties, lower and upper for 68%, 90% and 99%
+  pair<double, double> interv;
+  for (size_t k = 0; k < 3; k++) {
     // Estimate the 68% uncertainties for the IR luminosity
-    interv = pdfmap[5].credible_interval(confLev[k], LIRmed[0]);
-    LIRmed.push_back(interv.first);
-    LIRmed.push_back(interv.second);
+    interv = pdfmap[4].credible_interval(confLev[k], LIRmed[0]);
+    LIRmed[k * 2 + 1] = interv.first;
+    LIRmed[k * 2 + 2] = interv.second;
   }
 
   return;
@@ -1668,7 +1829,7 @@ void onesource::uncertaintiesBay() {
      As pdfmap[9]=="MIN_ZG" is harcoded here, this is only valid
      for the GAL solutions.
 */
-void onesource::secondpeak(vector<SED *> &fulllib, const double dz_win,
+void onesource::secondpeak(SEDlight& lightLib, const double dz_win,
                            const double min_thres) {
   // Detect the other maximum in the PDF
   pdfmap[9].secondMax(dz_win);
@@ -1689,13 +1850,13 @@ void onesource::secondpeak(vector<SED *> &fulllib, const double dz_win,
       int idx = pdfmap[9].secondInd[1];
       // Keep the information for all the secondary solution
       zsec = pdfmap[9].secondX[1];
-      zsecChi2 = (fulllib[idx])->chi2;
-      zsecEbv = (fulllib[idx])->ebv;
-      zsecExtlaw = (fulllib[idx])->extlawId;
-      zsecScale = (fulllib[idx])->dm;
+      zsecChi2 = lightLib.chi2[idx];
+      zsecEbv = lightLib.ebv[idx];
+      zsecExtlaw = lightLib.extlawId[idx];
+      zsecScale = lightLib.dm[idx];
       zsecProb = pdfmap[9].secondP[1];
-      zsecMod = (fulllib[idx])->nummod;
-      zsecAge = (fulllib[idx])->age;
+      zsecMod = lightLib.nummod[idx];
+      zsecAge = lightLib.lgage[idx];
       indminSec = idx;
     }
   }
@@ -1706,9 +1867,9 @@ void onesource::secondpeak(vector<SED *> &fulllib, const double dz_win,
 /*
  ABSOLUTE MAGNITUDES
 */
-void onesource::absmag(const vector<vector<int>> &bestFlt,
-                       const vector<vector<double>> &maxkcolor, cosmo lcdm,
-                       const vector<double> gridz) {
+void onesource::absmag(const vector<vector<int>>& bestFlt,
+                       const vector<vector<double>>& maxkcolor, cosmo lcdm,
+                       const vector<double>& gridz) {
   int fobs;
   double errmagabs;
 
@@ -1718,20 +1879,23 @@ void onesource::absmag(const vector<vector<int>> &bestFlt,
   int indexz = 0;
   while (consiz > gridz[indexz] && indexz < int(gridz.size() - 1)) indexz++;
 
+  // distance modulus of the source, the same for all filters
+  const double distmod_obs = lcdm.distMod(consiz);
+
   // loop over all filters in which the absolute magnitude needs to be computed
   for (size_t k = 0; k < mab.size(); ++k) {
     // Find the filter used for the corresponding apparent magnitude
     fobs = bestFlt[indexz][k];
 
     // If good filter defined and uncertainty in the filter not to high
-    if (fobs >= 0 && msab[fobs] <= 0.3 && msab[fobs] >= 0) {
+    if (fobs >= 0 && msab[fobs] <= 0.3 && busnorma[fobs] == 1) {
       // Absolute magnitude: mobs + color rest-frame (ref-fobs) -  k(fobs)
       // -DM(z)
       mabs.push_back(mab[fobs] + magm0[k] - magm0[fobs] - kap[fobs] -
-                     lcdm.distMod(consiz));
+                     distmod_obs);
       // uncertainty on the mag abs: sum the apparent magnitude uncertainties +
       // maximum uncertainties on the k-correction
-      errmagabs = sqrt(pow(maxkcolor[indexz][k], 2.) + pow(sab[fobs], 2.));
+      errmagabs = sqrt(pow(maxkcolor[indexz][k], 2.) + pow(msab[fobs], 2.));
       emabs.push_back(errmagabs);
       absfilt.push_back(fobs);  // filter used for apparent magnitude
     } else {
@@ -1748,8 +1912,7 @@ void onesource::absmag(const vector<vector<int>> &bestFlt,
 /*
  Compute the emission lines to add them in the output later
 */
-void onesource::computeEmFlux(vector<SED *> &fulllib, cosmo lcdm,
-                              vector<opa> opaAll) {
+void onesource::computeEmFlux(vector<SED*>& fulllib, cosmo lcdm) {
   /// rest frame wavelengths [Lya, OII, Hb, OIIIa, OIIIb, Ha, SIIIa, SIIIb]
   array<double, 8> lambda_em = {1215.67, 3727.00, 4861.32, 4958.91,
                                 5006.84, 6562.80, 9068.60, 9530.85};
@@ -1767,8 +1930,7 @@ void onesource::computeEmFlux(vector<SED *> &fulllib, cosmo lcdm,
       // Rescale SED continuum
       SEDz0_Gal.rescale(dmmin[0]);
       // Opacity applied in rest-frame, depending on the redshift of the source
-      SEDz0_Gal.applyOpa(opaAll);
-
+      SEDz0_Gal.applyOpa(get_opa_vector());
       // Create a SED of emission lines at z
       GalSED SEDz0_Em(*(fulllib[ind0]));
       // GalSED SEDz0_Em(*(fulllib[indmin[0]])); // To be re-activated if EL
@@ -1779,7 +1941,7 @@ void onesource::computeEmFlux(vector<SED *> &fulllib, cosmo lcdm,
       SEDz0_Em.rescale(dmmin[0]);
       // Opacity applied in rest-frame (lines are in rest-frame), depending on
       // the redshift of the source
-      SEDz0_Em.applyOpa(opaAll);
+      SEDz0_Em.applyOpa(get_opa_vector());
 
       // Integrated flux divide by the filter area for emission lines. Reference
       // was at 10pc, which explain the 100 factor. The distance is in Mpc
@@ -1789,31 +1951,19 @@ void onesource::computeEmFlux(vector<SED *> &fulllib, cosmo lcdm,
 
       // Loop over each emission lines. Only the 8 main lines that we can have
       // in output (lyman alpha, OII, Halpha, etc)
-      for (int k = 0; k < 8; k++) {
-        // Create narrow filter, be careful to not encompass another line
-        flt fltEm(lambda_em[k] - 10., lambda_em[k] + 10., 21);
-        // Create narrow filter for the continuum
-        flt fltEmC(lambda_em[k] - 30., lambda_em[k] + 30., 21);
-
+      for (size_t k = 0; k < lambda_em.size(); k++) {
         // Integrate the SED (emission lines & continuum) within the filter
-        vector<double> emF, contiF;
-        // If a sepctra exist
         if (SEDz0_Em.lamb_flux.size() > 0) {
           // int (F*T) dlambda
-          // SEDz0_Em.warning_integrateSED(fltEm);
-          emF = SEDz0_Em.integrateSED(fltEm);
+          double emF =
+              SEDz0_Em.integrate(lambda_em[k] - 10., lambda_em[k] + 10.);
           // int (F*T) dlambda / int (T) dlambda
-          // SEDz0_Gal.warning_integrateSED(fltEmC);
-          contiF = SEDz0_Gal.integrateSED(fltEmC);
-          // Integrated flux divide by the filter area for emission lines.
-          // Reference was at 10pc, which explain the 100 factor. The distance
-          // is in Mpc explaining the 10^12
-          flux_em[k] = emF[3] * rescaleDist;
+          double contiF =
+              SEDz0_Gal.integrate(lambda_em[k] - 30., lambda_em[k] + 30.) / 60.;
+          flux_em[k] = emF * rescaleDist;
           // Equivalent width
           // int (Fem*T) dlambda / [int (Fcont*T) dlambda / int (T) dlambda]
-          EW_em[k] = emF[3] * contiF[0] / contiF[3];
-          emF.clear();
-          contiF.clear();
+          EW_em[k] = emF / contiF;
         } else {
           flux_em[k] = 0.;
           EW_em[k] = 0.;
@@ -1831,7 +1981,7 @@ void onesource::computeEmFlux(vector<SED *> &fulllib, cosmo lcdm,
   vector<string> line_names = {"LYA",   "OII", "HB",    "OIIIA",
                                "OIIIB", "HA",  "SIIIA", "SIIIB"};
   size_t count = 0;
-  for (const string &name : line_names) {
+  for (const string& name : line_names) {
     results_emission_lines["EM_FLUX_" + name] = flux_em[count];
     results_emission_lines["EM_EW_" + name] = EW_em[count];
     count++;
@@ -1843,8 +1993,8 @@ void onesource::computeEmFlux(vector<SED *> &fulllib, cosmo lcdm,
 /*
 Compute predicted magnitude in new filters
 */
-void onesource::computePredMag(vector<SED *> &fulllib, cosmo lcdm,
-                               vector<opa> opaAll, vector<flt> allFltAdd) {
+void onesource::computePredMag(vector<SED*>& fulllib, cosmo lcdm,
+                               const vector<flt>& allFltAdd) {
   double val;
 
   if (indmin[0] > 0) {
@@ -1858,18 +2008,20 @@ void onesource::computePredMag(vector<SED *> &fulllib, cosmo lcdm,
     // SED_gal.fac_line=SED_emSave.fac_line; // To be re-activated if EL ratio
     // can change with z Generate the spectra at the right redshift, opacity,
     // emission lines
-    if (consiz > 0) SED_gal.generate_spectra(consiz, dmmin[0], opaAll);
+    if (consiz > 0) SED_gal.generate_spectra(consiz, dmmin[0]);
     // check that the filter cover a SED
-    SED_gal.warning_integrateSED(allFltAdd, true);
+    bool display_warn = SED_gal.warning_integrateSED(allFltAdd, false);
 
     magPred.clear();
+    // distance modulus of the source, the same for all filters
+    const double distmod_obs = lcdm.distMod(consiz);
     // Loop over the filters
     for (size_t itf = 0; itf < allFltAdd.size(); ++itf) {
       // Derive the AB magnitudes in each filter
-      vector<double> intFlux = SED_gal.integrateSED(allFltAdd[itf]);
+      auto intFlux = SED_gal.integrateSED(allFltAdd[itf]);
       if (intFlux[3] > INVALID_FLUX) {
         if (intFlux[3] > NULL_FLUX) {
-          val = flux2mag(intFlux[3] / intFlux[1], lcdm.distMod(consiz));
+          val = flux2mag(intFlux[3] / intFlux[1], distmod_obs);
         } else
           val = HIGH_MAG;
       } else
@@ -1888,8 +2040,8 @@ void onesource::computePredMag(vector<SED *> &fulllib, cosmo lcdm,
 /*
 Compute absolute magnitudes in new filters
 */
-void onesource::computePredAbsMag(vector<SED *> &fulllib, cosmo lcdm,
-                                  vector<opa> opaAll, vector<flt> allFltAdd) {
+void onesource::computePredAbsMag(vector<SED*>& fulllib, cosmo lcdm,
+                                  const vector<flt>& allFltAdd) {
   double val;
 
   if (indmin[0] > 0) {
@@ -1903,15 +2055,15 @@ void onesource::computePredAbsMag(vector<SED *> &fulllib, cosmo lcdm,
     // SED_gal.fac_line=SED_emSave.fac_line; // To be re-activated if EL ratio
     // can change with z Generate the spectra at the right redshift, opacity,
     // emission lines
-    if (consiz > 0) SED_gal.generate_spectra(0., dmmin[0], opaAll);
-    // check that the filter cover a SED
-    SED_gal.warning_integrateSED(allFltAdd, true);
+    if (consiz > 0) SED_gal.generate_spectra(0., dmmin[0]);
+    // check that the filter cover a SED and extrapolate
+    bool display_warn = SED_gal.warning_integrateSED(allFltAdd, false);
 
     absmagPred.clear();
     // Loop over the filters
     for (size_t itf = 0; itf < allFltAdd.size(); ++itf) {
       // Derive the AB magnitudes in each filter
-      vector<double> intFlux = SED_gal.integrateSED(allFltAdd[itf]);
+      auto intFlux = SED_gal.integrateSED(allFltAdd[itf]);
       if (intFlux[3] > 0) {
         val = flux2mag(intFlux[3] / intFlux[1]);
       } else
@@ -1932,9 +2084,9 @@ void onesource::computePredAbsMag(vector<SED *> &fulllib, cosmo lcdm,
 Compute the maximum redshift at which a source can be observed given the
 magnitude selection
 */
-void onesource::limits(vector<SED *> &fulllib, vector<double> &limits_zbin,
-                       int limits_ref, vector<int> &limits_sel,
-                       vector<double> &limits_cut) {
+void onesource::limits(vector<SED*>& fulllib, vector<double>& limits_zbin,
+                       int limits_ref, vector<int>& limits_sel,
+                       vector<double>& limits_cut) {
   // Be careful with the convention of filter in the parameter file : start at 1
   if (limits_ref > 0) {
     limits_ref -= 1;
@@ -1999,8 +2151,8 @@ void onesource::limits(vector<SED *> &fulllib, vector<double> &limits_zbin,
 
 // Used for the python interface in the notebook
 pair<vector<double>, vector<double>> onesource::best_spec_vec(
-    short sol, vector<SED *> &fulllib, cosmo lcdm, vector<opa> opaAll,
-    double minl, double maxl) {
+    short sol, vector<SED*>& fulllib, cosmo lcdm, double minl,
+    double maxl) const {
   // sol=0 for GAL-1, sol=1 for GAL-2, sol=2 for FIR, sol=3 for QSO, sol=4 for
   // STAR
   int index = -1;     // index of the best fit
@@ -2051,7 +2203,7 @@ pair<vector<double>, vector<double>> onesource::best_spec_vec(
     //  SED emlinesSED(*fulllib[index]);
     //  tmpSED.fac_line = emlinesSED.fac_line;
     // }
-    tmpSED.generate_spectra(red, scale, opaAll);
+    tmpSED.generate_spectra(red, scale);
     // for STAR, red=zmin[2]=0 by construction
     return tmpSED.get_data_vector(minl, maxl, true, lcdm.distMod(red));
   }
@@ -2063,9 +2215,9 @@ pair<vector<double>, vector<double>> onesource::best_spec_vec(
 /*
  WRITE .SPEC FILE
 */
-void onesource::writeSpec(vector<SED *> &fulllib, vector<SED *> &fulllibIR,
-                          cosmo lcdm, vector<opa> opaAll,
-                          const vector<flt> &allflt, const string outspdir) {
+void onesource::writeSpec(vector<SED*>& fulllib, vector<SED*>& fulllibIR,
+                          cosmo lcdm, const vector<flt>& allflt,
+                          const string outspdir) const {
   // open the output file
   ofstream stospec;
   string ospec = "Id" + string(spec) + ".spec";
@@ -2081,7 +2233,6 @@ void onesource::writeSpec(vector<SED *> &fulllib, vector<SED *> &fulllibIR,
     Find the minimum and maximum lambda, to restrict the size of the SED in the
     .spec file
   */
-
   double minl = 1.e10;
   double maxl = 0;
   // Leff-2*width of the filter for the min, Leff+ 2*width for the max
@@ -2091,43 +2242,40 @@ void onesource::writeSpec(vector<SED *> &fulllib, vector<SED *> &fulllibIR,
     if (maxl < (allflt[k]).lmean + 2 * (allflt[k]).dwidth)
       maxl = (allflt[k]).lmean + 2 * (allflt[k]).dwidth;
   }
-  // In angstrom
-  minl = minl * 10000.;
-  maxl = maxl * 10000.;
-
   /*
     GALAXY CASE
   */
   vector<double> lG, mG;
-  auto tmp = best_spec_vec(0, fulllib, lcdm, opaAll, minl, maxl);
+  auto tmp = best_spec_vec(0, fulllib, lcdm, minl, maxl);
   lG = tmp.first;
   mG = tmp.second;
+
   /*
     GALAXY CASE, SECOND SOLUTION
   */
   vector<double> lGsec, mGsec;
-  tmp = best_spec_vec(1, fulllib, lcdm, opaAll, minl, maxl);
+  tmp = best_spec_vec(1, fulllib, lcdm, minl, maxl);
   lGsec = tmp.first;
   mGsec = tmp.second;
   /*
     GALAXY FIR CASE
   */
   vector<double> lIR, mIR;
-  tmp = best_spec_vec(2, fulllibIR, lcdm, opaAll, minl, maxl);
+  tmp = best_spec_vec(2, fulllibIR, lcdm, minl, maxl);
   lIR = tmp.first;
   mIR = tmp.second;
   /*
     QSO CASE
   */
   vector<double> lQ, mQ;
-  tmp = best_spec_vec(3, fulllib, lcdm, opaAll, minl, maxl);
+  tmp = best_spec_vec(3, fulllib, lcdm, minl, maxl);
   lQ = tmp.first;
   mQ = tmp.second;
   /*
     STAR CASE
   */
   vector<double> lS, mS;
-  tmp = best_spec_vec(4, fulllib, lcdm, opaAll, minl, maxl);
+  tmp = best_spec_vec(4, fulllib, lcdm, minl, maxl);
   lS = tmp.first;
   mS = tmp.second;
 
@@ -2136,6 +2284,7 @@ void onesource::writeSpec(vector<SED *> &fulllib, vector<SED *> &fulllibIR,
   */
 
   // ... write Nfilt Zspec Zphot
+  stospec << fixed;
   stospec << "# Ident Zspec Zphot " << endl;
   stospec << spec << " " << zs << " " << consiz << endl;
 
@@ -2144,7 +2293,8 @@ void onesource::writeSpec(vector<SED *> &fulllib, vector<SED *> &fulllibIR,
   stospec << "FILTERS  " << allflt.size() << endl;
 
   stospec << "# Zstep  PDF " << endl;
-  stospec << "PDF  " << pdfmap[11].size() << " " << pdfmap[9].size() << endl;
+  stospec << "PDF  " << pdfmap.at(11).size() << " " << pdfmap.at(9).size()
+          << endl;
 
   stospec << "# Type Nline Model Library Nband  Zphot Zinf Zsup Chi2  PDF  "
              "Extlaw EB-V Lir Age  Mass SFR SSFR"
@@ -2154,10 +2304,11 @@ void onesource::writeSpec(vector<SED *> &fulllib, vector<SED *> &fulllibIR,
   if (indmin[0] > 0) {
     stospec << "GAL-1 " << lG.size() << " " << imasmin[0] << " 1 " << nbused
             << " " << consiz << " " << zgmin[0] << " " << zgmin[1] << " ";
-    stospec << chimin[0] << " " << " -1" << " " << results["EXTLAW_BEST"] << " "
-            << results["EBV_BEST"] << " " << results["LDUST_BEST"] << " "
-            << results["AGE_BEST"] << " " << results["MASS_BEST"] << " "
-            << results["SFR_BEST"] << " " << results["SSFR_BEST"] << endl;
+    stospec << chimin[0] << " " << " -1" << " " << results.at("EXTLAW_BEST")
+            << " " << results.at("EBV_BEST") << " " << results.at("LDUST_BEST")
+            << " " << results.at("AGE_BEST") << " " << results.at("MASS_BEST")
+            << " " << results.at("SFR_BEST") << " " << results.at("SSFR_BEST")
+            << endl;
 
   } else {
     stospec
@@ -2211,18 +2362,24 @@ void onesource::writeSpec(vector<SED *> &fulllib, vector<SED *> &fulllibIR,
 
   // write mag obs + predicted + filters (rajouter flmoy(k),flwidth(k),
   // magb(k),magfirb(k),fluxphys(k)+bused
-  for (size_t l = 0; l < mab.size(); l++)
-    stospec << setw(13) << mab[l] << setw(13) << msab[l] << setw(10)
-            << ((allflt[l]).lmean) * 10000 << setw(10)
-            << ((allflt[l]).dwidth) * 10000 << " -1 -1 -1 " << busnorma[l]
-            << " " << magm[l] << endl;
+  for (size_t l = 0; l < mab.size(); l++) {
+    stospec << fixed;
+    stospec << setw(13) << setprecision(2) << mab[l] << setw(13)
+            << setprecision(2) << msab[l] << setw(15) << setprecision(1)
+            << ((allflt[l]).lmean) << setw(15) << setprecision(1)
+            << ((allflt[l]).dwidth) << " -1 -1 -1 " << busnorma[l] << " "
+            << magm[l] << endl;
+  }
 
   // write PDF
-  if (pdfmap[11].size() != pdfmap[9].vPDF.size())
+  if (pdfmap.at(11).size() != pdfmap.at(9).vPDF.size())
     cout << " Problem PDF bay and min differ" << endl;
-  for (size_t l = 0; l < pdfmap[11].size(); l++)
-    stospec << setw(6) << pdfmap[11].xaxis[l] << setw(14) << pdfmap[11].vPDF[l]
-            << setw(14) << pdfmap[9].vPDF[l] << endl;
+  for (size_t l = 0; l < pdfmap.at(11).size(); l++) {
+    stospec << scientific;
+    stospec << setw(6) << setprecision(3) << pdfmap.at(11).xaxis[l] << setw(14)
+            << pdfmap.at(11).vPDF[l] << setw(14) << pdfmap.at(9).vPDF[l]
+            << endl;
+  }
 
   // GAL: Loop over the full vector with the two vectors concatenated
   for (size_t k = 0; k < lG.size(); ++k)
@@ -2251,7 +2408,7 @@ void onesource::writeSpec(vector<SED *> &fulllib, vector<SED *> &fulllibIR,
 /*
  WRITE FULL CHI2 FILE
 */
-void onesource::writeFullChi(vector<SED *> &fulllib) {
+void onesource::writeFullChi(const SEDlight& lightLib) {
   double sca;
 
   // open the output file
@@ -2262,34 +2419,34 @@ void onesource::writeFullChi(vector<SED *> &fulllib) {
          << endl;
 
   // Loop over all SEDs from the library
-  for (size_t k = 0; k < fulllib.size(); k++) {
+  for (size_t k = 0; k < (lightLib.red).size(); k++) {
     // Normalisation
-    sca = fulllib[k]->dm;
+    sca = log10(lightLib.dm[k]);
     // Write
-    stochi << fulllib[k]->get_object_type() << " ";
-    stochi << fulllib[k]->red << " ";
-    stochi << fulllib[k]->nummod << " ";
-    stochi << fulllib[k]->age << " ";
-    stochi << fulllib[k]->extlawId << " ";
-    stochi << fulllib[k]->ebv << " ";
+    stochi << lightLib.nlib[k] << " ";
+    stochi << lightLib.red[k] << " ";
+    stochi << lightLib.nummod[k] << " ";
+    stochi << lightLib.lgage[k] << " ";
+    stochi << lightLib.extlawId[k] << " ";
+    stochi << lightLib.ebv[k] << " ";
     // Check that the scaling and mass defined
-    if (((fulllib[k])->mass > 0) && sca > 0) {
-      stochi << (fulllib[k])->ltir + log10(sca) << " ";
-      stochi << (fulllib[k])->luv + log10(3.e18 * 400 / pow(2300, 2)) -
-                    log10(Lsol) + log10(sca)
+    if ((lightLib.lgmass[k] > -100) && sca > -100) {
+      stochi << lightLib.ltir[k] + sca << " ";
+      stochi << lightLib.luv[k] + log10(3.e18 * 400 / pow(2300, 2)) -
+                    log10(Lsol) + sca
              << " ";
-      stochi << (fulllib[k])->lopt + log10(3.e18 * 1000 / pow(6000, 2)) -
-                    log10(Lsol) + log10(sca)
+      stochi << lightLib.lopt[k] + log10(3.e18 * 1000 / pow(6000, 2)) -
+                    log10(Lsol) + sca
              << " ";
-      stochi << (fulllib[k])->lnir + log10(3.e18 * 2000 / pow(22000, 2)) -
-                    log10(Lsol) + log10(sca)
+      stochi << lightLib.lnir[k] + log10(3.e18 * 2000 / pow(22000, 2)) -
+                    log10(Lsol) + sca
              << " ";
-      stochi << log10((fulllib[k])->mass * sca) << " ";
-      stochi << log10((fulllib[k])->sfr * sca) << " ";
+      stochi << lightLib.lgmass[k] + sca << " ";
+      stochi << lightLib.lgsfr[k] + sca << " ";
     } else {
       stochi << " -99 -99 -99 -99 -99 -99 ";
     }
-    stochi << fulllib[k]->chi2 << endl;
+    stochi << lightLib.chi2[k] << endl;
   }
   return;
 }

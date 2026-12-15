@@ -19,7 +19,7 @@ classifiers = [
     "Programming Language :: C++",
 ]
 dynamic = ["version"]
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 dependencies = [
     "matplotlib",
     "numpy",
@@ -29,10 +29,12 @@ dependencies = [
     "pooch",
     "platformdirs",
     "wurlitzer",#allows C++ cout to be captured in a jupyter notebook and forwarded to standard output on terminal
+    "click",#replacement for argparse
 ]
 
 [project.scripts]
 filter = "lephare.filter:main"
+filter_extinc = "lephare.filter_extinc:main"
 sedtolib = "lephare.sedtolib:main"
 mag_gal = "lephare.mag_gal:main"
 zphota = "lephare.zphota:main"
@@ -62,6 +64,21 @@ requires = [
     "cmake", # Used to build C++ code
 ]
 build-backend = "setuptools.build_meta"
+
+[tool.cibuildwheel]
+manylinux-x86_64-image = "manylinux2014"
+manylinux-i686-image = "manylinux2014"
+skip = "*i686"
+
+[tool.cibuildwheel.macos]
+before-all = "brew install libomp"
+archs = ["native"]
+
+[tool.cibuildwheel.macos.environment]
+MACOSX_DEPLOYMENT_TARGET = "15.0"
+OpenMP_ROOT = "$(brew --prefix libomp)"
+HOMEBREW_NO_INSTALL_UPGRADE = "1"
+HOMEBREW_NO_AUTO_UPDATE = "1"
 
 [tool.setuptools.packages.find]
 where = ["src"]

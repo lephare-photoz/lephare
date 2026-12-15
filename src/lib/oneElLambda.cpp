@@ -7,30 +7,22 @@
 
 #include "oneElLambda.h"
 
-#include <fstream>   // print output file
-#include <iostream>  // print standard file
-
-#include "globals.h"
+#include <stdexcept>
+#include <vector>
 
 using namespace std;
 
-/*
-  Linear interpolation in lambda
-*/
-void oneElLambda::interp(const oneElLambda &previousEl,
-                         const oneElLambda &nextEl) {
-  // normal linear interpolation possible (the two lambda are positive and the
-  // next value is above the previous one
-  if (previousEl.lamb > 0 && nextEl.lamb > previousEl.lamb) {
-    double slope =
-        (nextEl.val - previousEl.val) / (nextEl.lamb - previousEl.lamb);
-    val = previousEl.val + (lamb - previousEl.lamb) * slope;
-  } else {
-    // Interpolation is not possible -> put the value at the latest one and
-    // origin at -99
-    val = previousEl.val;
-    ori = -99;
-  }
-
-  return;
+// --- création d’une grille régulière ---
+// J'ai défini un code qui généralise l'ancien resample et peut
+// creer une grille uniforme si besoin, plutôt que de rassembler
+// les points des deux vecteur d'input.
+// Cela peut disparaitre à terme
+std::vector<double> make_regular_grid(double lo, double hi, double dx) {
+  if (dx <= 0) throw std::runtime_error("dx must be positive");
+  size_t n = static_cast<size_t>((hi - lo) / dx) + 1;
+  std::vector<double> grid(n);
+  // #pragma omp parallel for
+  for (long long i = 0; i < (long long)n; ++i) grid[i] = lo + i * dx;
+  grid.back() = hi;  // ensure strict ending at hi
+  return grid;
 }
