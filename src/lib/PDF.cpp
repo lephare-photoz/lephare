@@ -12,6 +12,7 @@
 #include <cmath>
 #include <fstream>   // print output file
 #include <iostream>  // print standard file
+#include <locale>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -523,15 +524,14 @@ string trim_lower(const string& s, bool lower) {
 }
 
 double parse_number(const string& name, const string& val) {
-  size_t pos = 0;
+  // Read with the classic "C" locale, whatever the locale of the process
+  // (std::stod follows the C locale, which can use a decimal comma)
+  istringstream is(val);
+  is.imbue(std::locale::classic());
   double d;
-  try {
-    d = stod(val, &pos);
-  } catch (const exception&) {
-    throw invalid_argument("Z_FLAG_PAR: cannot read a number for '" + name +
-                           "' from '" + val + "'");
-  }
-  if (pos != val.size() || !isfinite(d))
+  is >> d;
+  // the whole string must be read, and give a finite number
+  if (is.fail() || !(is >> std::ws).eof() || !isfinite(d))
     throw invalid_argument("Z_FLAG_PAR: cannot read a number for '" + name +
                            "' from '" + val + "'");
   return d;
@@ -540,6 +540,18 @@ double parse_number(const string& name, const string& val) {
 void check_range(const string& name, bool ok, const string& expect) {
   if (!ok)
     throw invalid_argument("Z_FLAG_PAR: '" + name + "' must be " + expect);
+}
+
+}  // namespace
+
+namespace {
+
+// Value of a boolean item of Z_FLAG_PAR: 1 for true/yes, 0 for false/no, -1
+// otherwise (value to be read as a number)
+int parse_switch(const string& val) {
+  if (val == "false" || val == "no") return 0;
+  if (val == "true" || val == "yes") return 1;
+  return -1;
 }
 
 }  // namespace
@@ -566,6 +578,30 @@ FlagParams FlagParams::from_string(const string& str) {
     if (find(seen.begin(), seen.end(), name) != seen.end())
       throw invalid_argument("Z_FLAG_PAR: '" + name + "' is given twice");
     seen.push_back(name);
+
+    // Criteria which can be switched on/off
+    bool* use = nullptr;
+    if (name == "error") use = &p.use_error;
+    if (name == "peak_ratio") use = &p.use_peak_ratio;
+    if (name == "tail") use = &p.use_tail;
+    if (name == "nb_peak") use = &p.use_nb_peak;
+    if (name == "catastrophic") use = &p.use_catastrophic;
+    const int sw = parse_switch(val);
+    if (sw >= 0) {
+      if (use == nullptr)
+        throw invalid_argument(
+            "Z_FLAG_PAR: '" + name +
+            "' cannot be set to " + val +
+            ": only the criteria error, peak_ratio, tail, nb_peak and "
+            "catastrophic can be disabled (false/no) or enabled (true/yes)");
+      *use = (sw == 1);
+      continue;
+    }
+    if (name == "catastrophic")
+      throw invalid_argument(
+          "Z_FLAG_PAR: 'catastrophic' must be true/yes or false/no, not '" +
+          val + "'");
+
     const double d = parse_number(name, val);
     if (name == "nb_peak") {
       check_range(name, d >= 1 && d == floor(d), "an integer >= 1");
@@ -595,7 +631,7 @@ FlagParams FlagParams::from_string(const string& str) {
       throw invalid_argument(
           "Z_FLAG_PAR: unknown parameter '" + name +
           "'. Valid names: nb_peak, height, peak_dz, tail, n_window, "
-          "peak_ratio, error, fwhm_level");
+          "peak_ratio, error, fwhm_level, catastrophic");
     }
   }
   return p;
@@ -603,12 +639,94 @@ FlagParams FlagParams::from_string(const string& str) {
 
 string FlagParams::to_string() const {
   ostringstream os;
+  os.imbue(std::locale::classic());
   os.precision(10);
-  os << "nb_peak=" << nb_peak << ",height=" << height << ",peak_dz=" << peak_dz
-     << ",tail=" << tail << ",n_window=" << n_window
-     << ",peak_ratio=" << peak_ratio << ",error=" << error
-     << ",fwhm_level=" << fwhm_level;
+  os << "nb_peak=";
+  if (use_nb_peak)
+    os << nb_peak;
+  else
+    os << "false";
+  os << ",height=" << height << ",peak_dz=" << peak_dz << ",tail=";
+  if (use_tail)
+    os << tail;
+  else
+    os << "false";
+  os << ",n_window=" << n_window << ",peak_ratio=";
+  if (use_peak_ratio)
+    os << peak_ratio;
+  else
+    os << "false";
+  os << ",error=";
+  if (use_error)
+    os << error;
+  else
+    os << "false";
+  os << ",fwhm_level=" << fwhm_level;
+  // written only when disabled, so that the default string is unchanged
+  if (!use_catastrophic) os << ",catastrophic=false";
   return os.str();
+}
+
+string FlagParams::criterion_name(FlagCriterion c) {
+  switch (c) {
+    case FlagCriterion::Error:
+      return "error";
+    case FlagCriterion::PeakRatio:
+      return "peak_ratio";
+    case FlagCriterion::Tail:
+      return "tail";
+    case FlagCriterion::NbPeak:
+      return "nb_peak";
+    case FlagCriterion::Catastrophic:
+      return "catastrophic";
+  }
+  return "";
+}
+
+bool FlagParams::enabled(FlagCriterion c) const {
+  switch (c) {
+    case FlagCriterion::Error:
+      return use_error;
+    case FlagCriterion::PeakRatio:
+      return use_peak_ratio;
+    case FlagCriterion::Tail:
+      return use_tail;
+    case FlagCriterion::NbPeak:
+      return use_nb_peak;
+    case FlagCriterion::Catastrophic:
+      return use_catastrophic;
+  }
+  return false;
+}
+
+int FlagParams::bit(FlagCriterion c) const {
+  if (!enabled(c)) return 0;
+  int b = 1;
+  for (int k = 0; k < static_cast<int>(c); k++)
+    if (enabled(static_cast<FlagCriterion>(k))) b <<= 1;
+  return b;
+}
+
+vector<pair<string, int>> FlagParams::bits() const {
+  vector<pair<string, int>> out;
+  for (int k = 0; k < ZFLAG_NB_CRITERIA; k++) {
+    const auto c = static_cast<FlagCriterion>(k);
+    if (enabled(c)) out.emplace_back(criterion_name(c), bit(c));
+  }
+  return out;
+}
+
+int FlagParams::max_flag() const {
+  int m = 0;
+  for (const auto& b : bits()) m += b.second;
+  return m;
+}
+
+string FlagParams::bits_string() const {
+  string s;
+  for (const auto& b : bits())
+    s += (s.empty() ? "" : " ") + std::to_string(b.second) + "=" + b.first;
+  return s.empty() ? "none" : s;
 }
 
 namespace {
@@ -705,14 +823,15 @@ ZFlagResult zflag(const double* x, const double* v, size_t n,
   const double sigma =
       max(xr - xl, dx) / (2. * sqrt(2. * log(1. / p.fwhm_level)));
 
-  // Probability mass outside +- n_window sigma around the estimate
-  double tail = 0.;
-  if (sigma > dx) {
-    const double bound = p.n_window * sigma;
-    for (size_t i = 0; i < n; i++)
-      work[i] = (x[i] < est - bound || x[i] > est + bound) ? q[i] : 0.;
-    tail = trapezoid(work.data(), x, n);
-  }
+  // Probability mass outside +- n_window sigma around the estimate. Computed
+  // whatever sigma: since sigma >= dx / (2 sqrt(2 ln(1/fwhm_level))) and the
+  // estimate defaults to a grid point, the core always holds the main peak
+  // (definition 2 set the tail to 0 when sigma <= dx, which hid the tails of
+  // the PDFs with an unresolved main peak).
+  const double bound = p.n_window * sigma;
+  for (size_t i = 0; i < n; i++)
+    work[i] = (x[i] < est - bound || x[i] > est + bound) ? q[i] : 0.;
+  const double tail = trapezoid(work.data(), x, n);
 
   // Mean to max ratio, and number of peaks
   double mean = 0.;
@@ -725,12 +844,16 @@ ZFlagResult zflag(const double* x, const double* v, size_t n,
 
   // Assemble the flag
   const double range = x[n - 1] - x[0];
+  // A disabled criterion has a null bit (see FlagParams::bit). Without the
+  // catastrophic criterion, the error bit has no upper bound.
+  const bool catastrophic = error >= range / 2;
   int flag = 0;
-  if (error > p.error && error < range / 2) flag += 1;
-  if (ratio > p.peak_ratio) flag += 2;
-  if (tail > p.tail) flag += 4;
-  if (npeaks >= p.nb_peak) flag += 8;
-  if (error >= range / 2) flag += 16;
+  if (error > p.error && (!p.use_catastrophic || !catastrophic))
+    flag += p.bit(FlagCriterion::Error);
+  if (ratio > p.peak_ratio) flag += p.bit(FlagCriterion::PeakRatio);
+  if (tail > p.tail) flag += p.bit(FlagCriterion::Tail);
+  if (npeaks >= p.nb_peak) flag += p.bit(FlagCriterion::NbPeak);
+  if (catastrophic) flag += p.bit(FlagCriterion::Catastrophic);
 
   res.flag = flag;
   res.estimate = est;

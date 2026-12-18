@@ -11,57 +11,102 @@
 #include <limits>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace std;
 
 /// Version of the definition of the redshift quality flag. 1 is the historical
 /// Python definition (Gaussian least-squares fit for sigma, #PDF is not
-/// involved), 2 is the definition implemented in zflag() below.
-constexpr int ZFLAG_DEFINITION = 2;
+/// involved), 2 the first C++ definition (tail mass set to 0 when sigma is not
+/// larger than the grid step), 3 is the definition implemented in zflag()
+/// below (tail mass computed whatever sigma).
+constexpr int ZFLAG_DEFINITION = 3;
 /// Value of the flag for a source whose flag was not computed
 constexpr int ZFLAG_NOT_COMPUTED = -999;
 /// Value of the flag when it cannot be computed (null or invalid PDF)
 constexpr int ZFLAG_INVALID = -99;
 
+//! Criteria of the redshift quality flag, in the order of their bits
+enum class FlagCriterion {
+  Error = 0,      ///< error above #FlagParams::error
+  PeakRatio = 1,  ///< mean/max above #FlagParams::peak_ratio
+  Tail = 2,       ///< tail mass above #FlagParams::tail
+  NbPeak = 3,     ///< at least #FlagParams::nb_peak peaks
+  Catastrophic = 4  ///< error above half of the redshift range
+};
+/// Number of criteria of the redshift quality flag
+constexpr int ZFLAG_NB_CRITERIA = 5;
+
 //! Parameters controlling the components of the redshift quality flag
 /*!
-  The flag is a sum of bits, a higher value meaning a lower quality PDF:
-  - 1: error (pseudo standard deviation of the PDF around the estimate)
-    above #error, but below half of the redshift range
-  - 2: ratio mean(PDF)/max(PDF) above #peak_ratio
-  - 4: probability mass outside +- #n_window sigma around the estimate above
-    #tail, where sigma is derived from the FWHM of the main peak
-  - 8: at least #nb_peak significant peaks
-  - 16: error above half of the redshift range
+  The flag is a sum of bits, a higher value meaning a lower quality PDF. With
+  all the criteria enabled (default) the bits are:
+  - 1 (error): error (pseudo standard deviation of the PDF around the
+    estimate) above #error, but below half of the redshift range
+  - 2 (peak_ratio): ratio mean(PDF)/max(PDF) above #peak_ratio
+  - 4 (tail): probability mass outside +- #n_window sigma around the estimate
+    above #tail, where sigma is derived from the FWHM of the main peak
+  - 8 (nb_peak): at least #nb_peak significant peaks
+  - 16 (catastrophic): error above half of the redshift range
+  Each criterion can be disabled (use_* members, or name=false in
+  from_string()). A disabled criterion has no bit and the bits of the
+  following criteria are shifted down: e.g. without peak_ratio, the bits are
+  1=error, 2=tail, 4=nb_peak, 8=catastrophic. If catastrophic is disabled, the
+  error bit has no upper bound. The quantities of all the criteria are always
+  computed (see ZFlagResult).
   The parameters can be set from a string "name=value,name=value,...", see
   from_string(). Unspecified parameters keep their default value.
 */
 struct FlagParams {
-  int nb_peak = 2;          ///< number of peaks from which bit 8 is set
+  int nb_peak = 2;          ///< number of peaks from which the nb_peak bit is set
   double height = 0.43;     ///< peak detection threshold (fraction of the max)
   double peak_dz = 0.05;    ///< minimal separation of two peaks (in x units)
-  double tail = 0.23;       ///< tail mass threshold for bit 4
+  double tail = 0.23;       ///< tail mass threshold for the tail bit
   double n_window = 2.0;    ///< half-width of the core, in sigma, for the tail
-  double peak_ratio = 0.1;  ///< mean/max threshold for bit 2
-  double error = 0.1;       ///< error threshold for bit 1
+  double peak_ratio = 0.1;  ///< mean/max threshold for the peak_ratio bit
+  double error = 0.1;       ///< error threshold for the error bit
   double fwhm_level = 0.5;  ///< level (fraction of the max) used to measure
                             ///< the width of the main peak: 0.5 is the FWHM
+  bool use_error = true;         ///< whether the error criterion is used
+  bool use_peak_ratio = true;    ///< whether the peak_ratio criterion is used
+  bool use_tail = true;          ///< whether the tail criterion is used
+  bool use_nb_peak = true;       ///< whether the nb_peak criterion is used
+  bool use_catastrophic = true;  ///< whether the catastrophic criterion is used
 
   /*! Build the parameters from "name=value,name=value,...".
    * Names: nb_peak, height, peak_dz, tail, n_window, peak_ratio, error,
-   * fwhm_level (case insensitive). An empty string, or NONE, gives the
-   * defaults. Throws std::invalid_argument on an unknown name, a malformed
-   * item or an out of range value.
+   * fwhm_level, catastrophic (case insensitive). The criteria error,
+   * peak_ratio, tail, nb_peak and catastrophic can be disabled with the value
+   * false (or no), and enabled again with true (or yes); catastrophic has no
+   * numerical value. An empty string, or NONE, gives the defaults. Throws
+   * std::invalid_argument on an unknown name, a malformed item or an out of
+   * range value.
    */
   static FlagParams from_string(const string& str);
-  /// Canonical "name=value,..." string, readable by from_string()
+  /// Canonical "name=value,..." string, readable by from_string(). A disabled
+  /// criterion is written name=false.
   string to_string() const;
+
+  /// Name of a criterion, as used in from_string()
+  static string criterion_name(FlagCriterion c);
+  /// Whether a criterion is used
+  bool enabled(FlagCriterion c) const;
+  /// Value of the bit of a criterion in the flag, 0 if it is disabled
+  int bit(FlagCriterion c) const;
+  /// (name, bit) of the enabled criteria, in increasing bit order
+  vector<pair<string, int>> bits() const;
+  /// Maximum value of the flag, 2^(number of enabled criteria) - 1
+  int max_flag() const;
+  /// "1=error 2=peak_ratio ..." description of the bits
+  string bits_string() const;
 };
 
 //! Result of the computation of the quality flag of a PDF
 struct ZFlagResult {
-  int flag = ZFLAG_INVALID;  ///< the flag (sum of bits), -99 if invalid
+  int flag = ZFLAG_INVALID;  ///< the flag (sum of bits), -99 if invalid.
+                             ///< The quantities below are computed for all
+                             ///< the criteria, enabled or not
   double estimate = -99.;    ///< estimate around which statistics are made
   double error = -99.;       ///< pseudo standard deviation around estimate
   double peak_ratio = -99.;  ///< mean/max of the PDF

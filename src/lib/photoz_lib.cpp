@@ -393,6 +393,7 @@ PhotoZ::PhotoZ(keymap& key_analysed) {
   outputHeader += "# MIN_THRES              : " + to_string(min_thres) + '\n';
   outputHeader += "# Z_FLAG_PAR             : " + zflag_par.to_string() +
                   " (definition " + to_string(ZFLAG_DEFINITION) + ")\n";
+  outputHeader += "# Z_FLAG bits            : " + zflag_par.bits_string() + '\n';
   outputHeader += "# MAG_ABS                : " + to_string(magabsB[0]) + ' ' +
                   to_string(magabsF[0]) + '\n';
   outputHeader += "# MAG_ABS_AGN            : " + to_string(magabsB[1]) + ' ' +
