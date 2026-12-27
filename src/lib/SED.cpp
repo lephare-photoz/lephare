@@ -406,45 +406,43 @@ void SED::sumSpectra(SED addSED, const double rescal) {
 void SED::reduce_memory(const vector<flt>& allFlt) {
   // Only in the case z>0 and lamb_flux is defined
   if ((red >= 1.e-20) && (lamb_flux.size() > 0)) {
-    vector<bool> flags(lamb_flux.size(), false);
-
+    size_t skipped = 0;
+    // keep the first for interpolation
     for (size_t k = 1; k < lamb_flux.size() - 1; ++k) {
+      bool keep = false;
       for (const auto& flt : allFlt) {
         // Set the flag if the current SED point is within the filter support,
         // Keep the value just before the filter
         if ((lamb_flux[k].lamb <= flt.lmin()) &&
             (lamb_flux[k + 1].lamb >= flt.lmin())) {
-          flags[k] = true;
+          keep = true;
           break;
         }
         // Keep the values inside the filter
         if ((lamb_flux[k].lamb >= flt.lmin()) &&
             (lamb_flux[k].lamb <= flt.lmax())) {
-          flags[k] = true;
+          keep = true;
           break;
         }
         // Keep the value just after the filter
         if ((lamb_flux[k - 1].lamb <= flt.lmax()) &&
             (lamb_flux[k].lamb >= flt.lmax())) {
-          flags[k] = true;
+          keep = true;
           break;
         }
       }
-    }
 
-    // Keep the two extreme for interpolation
-    flags.front() = true;
-    flags.back() = true;
-
-    // keep the parts below the filter curves
-    size_t skipped = 0;
-    for (size_t k = 0; k < lamb_flux.size(); ++k) {
-      if (flags[k]) {
+      // keep the parts below the filter curves
+      if (keep) {
         lamb_flux[k - skipped] = lamb_flux[k];
       } else {
         skipped += 1;
       }
     }
+
+    // keep the last for interpolation
+    lamb_flux[lamb_flux.size() - 1 - skipped] = lamb_flux[lamb_flux.size() - 1];
+
     lamb_flux.resize(lamb_flux.size() - skipped, oneElLambda(0, 0));
     lamb_flux.shrink_to_fit();
   }
