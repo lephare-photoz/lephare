@@ -406,25 +406,29 @@ void SED::sumSpectra(SED addSED, const double rescal) {
 void SED::reduce_memory(const vector<flt>& allFlt) {
   // Only in the case z>0 and lamb_flux is defined
   if ((red >= 1.e-20) && (lamb_flux.size() > 0)) {
-    vector<bool> flags;
-    flags.resize(lamb_flux.size(), false);
+    vector<bool> flags(lamb_flux.size(), false);
 
-    for (const auto& flt : allFlt) {
-      // Loop over all the lambda of the SED
-      for (size_t k = 1; k < lamb_flux.size() - 1; ++k) {
+    for (size_t k = 1; k < lamb_flux.size() - 1; ++k) {
+      for (const auto& flt : allFlt) {
         // Set the flag if the current SED point is within the filter support,
         // Keep the value just before the filter
         if ((lamb_flux[k].lamb <= flt.lmin()) &&
-            (lamb_flux[k + 1].lamb >= flt.lmin()))
+            (lamb_flux[k + 1].lamb >= flt.lmin())) {
           flags[k] = true;
+          break;
+        }
         // Keep the values inside the filter
         if ((lamb_flux[k].lamb >= flt.lmin()) &&
-            (lamb_flux[k].lamb <= flt.lmax()))
+            (lamb_flux[k].lamb <= flt.lmax())) {
           flags[k] = true;
+          break;
+        }
         // Keep the value just after the filter
         if ((lamb_flux[k - 1].lamb <= flt.lmax()) &&
-            (lamb_flux[k].lamb >= flt.lmax()))
+            (lamb_flux[k].lamb >= flt.lmax())) {
           flags[k] = true;
+          break;
+        }
       }
     }
 
@@ -432,18 +436,18 @@ void SED::reduce_memory(const vector<flt>& allFlt) {
     flags.front() = true;
     flags.back() = true;
 
-    // Loop over the SED and push in reducedSED only the part below the filter
-    // curves
-    vector<oneElLambda> new_vec;
+    // keep the parts below the filter curves
+    size_t skipped = 0;
     for (size_t k = 0; k < lamb_flux.size(); ++k) {
       if (flags[k]) {
-        // Remove non flagged entries
-        new_vec.push_back(lamb_flux[k]);
+        lamb_flux[k - skipped] = lamb_flux[k];
+      } else {
+        skipped += 1;
       }
     }
-    lamb_flux.assign(new_vec.begin(), new_vec.end());
+    lamb_flux.resize(lamb_flux.size() - skipped, oneElLambda(0, 0));
+    lamb_flux.shrink_to_fit();
   }
-  return;
 }
 
 void SED::generate_spectra(double zin, double dmin) {
