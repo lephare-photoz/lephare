@@ -556,8 +556,7 @@ void onesource::fit(SEDlight& lightLib, const vector<vector<double>>& flux,
       // applying the condition
       if (nbul > 0) {
         for (size_t k = 0; k < imagm; k++) {
-          if ((dmloc * busul[k] * flux[i][k]) > ab[k] && busnorma[k] == 1)
-            chi2loc = HIGH_CHI2;
+          if (busul[k] == 1 && dmloc * flux[i][k] > ab[k]) chi2loc = HIGH_CHI2;
         }
       }
 
