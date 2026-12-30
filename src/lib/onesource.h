@@ -515,8 +515,10 @@ class onesource {
    * @p fulllib
    * @param fulllib: SED library the source was fit against
    * @param flux: predicted flux of each library template, in each band
+   * @param lcdm: cosmology, for the distance modulus at #consiz
    */
-  void interp_lib(vector<SED*>& fulllib, const vector<vector<double>>& flux);
+  void interp_lib(vector<SED*>& fulllib, const vector<vector<double>>& flux,
+                  const cosmo& lcdm);
   /*! Apply a per-band zero-point offset to the observed magnitudes/fluxes
    * @param a0: magnitude offset to add, one value per band
    */

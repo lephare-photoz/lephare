@@ -1354,9 +1354,12 @@ vector<double> PhotoZ::run_autoadapt(vector<onesource*> adaptSources) {
         // Interpolation of the predicted magnitudes, scaling at zs, checking
         // first that the fit was sucessfull
         if (oneObj->indmin[0] >= 0) {
+          // The scaling is measured at the redshift of the grid: change it to
+          // zs
+          oneObj->interp(true, false, lcdm);
           // interp_lib uses consiz to define the position of interpolation
           oneObj->consiz = oneObj->zs;
-          oneObj->interp_lib(fullLib, flux);
+          oneObj->interp_lib(fullLib, flux, lcdm);
         }
         if (verbose)
           cout << " Fit source for adapt " << oneObj->spec << "  \r " << flush;
@@ -2067,7 +2070,7 @@ void PhotoZ::run_photoz(vector<onesource*> sources, const vector<double>& a0) {
     if (mw_galametz) oneObj->correct_galametz_mw(reddening);
 
     // Interpolation at the new redshift  (only gal for the moment)
-    oneObj->interp_lib(fullLib, flux_no_mw);
+    oneObj->interp_lib(fullLib, flux_no_mw, lcdm);
     // Compute absolute magnitudes
     oneObj->absmag(goodFlt, maxkcol, lcdm, gridz);
     // Compute zmax and M_faint
@@ -2362,7 +2365,7 @@ void PhotoZ::physical_parameters(onesource& src) {
   }
 
   // Interpolation at the new redshift  (only gal for the moment)
-  src.interp_lib(fullLib, flux_no_mw);
+  src.interp_lib(fullLib, flux_no_mw, lcdm);
 
   // Compute absolute magnitudes
   src.absmag(goodFlt, maxkcol, lcdm, gridz);

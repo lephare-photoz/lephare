@@ -190,3 +190,28 @@ def test_classic_mw_filter_outside_curve(conf, tmp_path):
     assert photz.mw_classic_extinction_values[-1] == pytest.approx(0.0)
     assert src.ab[-1] == pytest.approx(f[-1], rel=1e-4, abs=0)
     assert src.zmin[0] == pytest.approx(1.0)
+
+
+def test_magnitudes_between_grid_points(conf):
+    """Best-fit magnitudes and auto-adapt offsets stay accurate off the redshift grid."""
+    c_fine = {**conf, "Z_STEP": "0.002,0,0.4", "EB_V": "0."}
+    lp.prepare(c_fine)
+    fluxes = {z: model_flux(c_fine, z=z, mag=20.0) for z in (0.02, 0.06, 0.14, 0.25)}
+    adapt_zs = [round(float(z) / 0.002) * 0.002 for z in np.linspace(0.12, 0.38, 20)]
+    adapt_fluxes = [(z, model_flux(c_fine, z=z, mag=20.0)) for z in adapt_zs]
+    c_coarse = {**conf, "Z_STEP": "0.1,0,0.4", "EB_V": "0."}
+    lp.prepare(c_coarse)
+    for z, f in fluxes.items():
+        _, src = run_source(c_coarse, f, 0.03 * f, zs=z, ZFIX="YES")
+        assert np.mean(np.array(src.magm) - np.array(src.mab)) == pytest.approx(0.0, abs=0.1)
+
+    # Off-grid redshifts in AUTO_ADAPT with dz=0.1 should not introduce a systematic offset.
+    c_adapt = {**c_coarse, "AUTO_ADAPT": "YES", "ADAPT_BAND": "4", "ADAPT_LIM": "10,25"}
+    photz = lp.PhotoZ(lp.all_types_to_keymap(c_adapt))
+    srcs = []
+    for z, f in adapt_fluxes:
+        src = lp.onesource(0, photz.gridz)
+        src.readsource("0", list(f), list(0.03 * f), 0, z, "")
+        photz.prep_data(src)
+        srcs.append(src)
+    assert photz.compute_offsets(srcs) == pytest.approx([0.0] * 6, abs=0.05)
