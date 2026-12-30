@@ -279,7 +279,7 @@ void onesource::correct_classic_mw(const vector<double>& Alamb_corr,
   double ebv = this->mw_ebv > 0 ? this->mw_ebv : 0.;
   // Replace by the global ebv when exist.
   // So, the global EBV overwrite all others
-  ebv = mw_global_ebv >= 0 ? mw_global_ebv : ebv;
+  ebv = mw_global_ebv > 0 ? mw_global_ebv : ebv;
   // Don't do anything if ebv=0
   if (ebv == 0.) return;
 

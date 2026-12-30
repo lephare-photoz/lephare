@@ -96,3 +96,30 @@ def test_galametz_cardelli_rv(conf):
     red = f * 10 ** (-0.4 * 0.1 * k_classic)
     photz_gal, src = run_source(conf, red, 0.03 * red, APPLY_MW_EXTINCTION="GALAMETZ", mw_ebv=0.1)
     assert np.array(photz_gal.reddening[src.indmin[0]]) == pytest.approx(k_classic, rel=0.1)
+
+
+def test_mw_global_ebv_zero_uses_per_source(conf, tmp_path):
+    lp.prepare(conf)
+    f = model_flux(conf)
+    photz_cl, _ = run_source(conf, f, 0.03 * f, APPLY_MW_EXTINCTION="CLASSIC", MW_GLOBAL_EBV="0.1")
+    k_classic = np.array(photz_cl.mw_classic_extinction_values)
+    red = f * 10 ** (-0.4 * 0.1 * k_classic)
+    # MW_GLOBAL_EBV 0 must fall back to per-source mw_ebv / MW_EBV_FILE.
+    _, src0 = run_source(conf, red, 0.03 * red, APPLY_MW_EXTINCTION="CLASSIC", MW_GLOBAL_EBV="0", mw_ebv=0.1)
+    assert src0.ab == pytest.approx(f, rel=1e-3, abs=0)
+
+    ebv_file = tmp_path / "mw_ebv.dat"
+    ebv_file.write_text("0 0.1\n")
+    c_file = {
+        **conf,
+        "APPLY_MW_EXTINCTION": "CLASSIC",
+        "MW_GLOBAL_EBV": "0",
+        "MW_EBV_FILE": str(ebv_file),
+    }
+    photz_f = lp.PhotoZ(lp.all_types_to_keymap(c_file))
+    src_f = lp.onesource(0, photz_f.gridz)
+    src_f.readsource("0", list(red), list(0.03 * red), 0, -99.0, "")
+    photz_f.read_mw_ebv([src_f])
+    photz_f.prep_data(src_f)
+    photz_f.run_photoz([src_f], [0.0] * 6)
+    assert src_f.ab == pytest.approx(f, rel=1e-3, abs=0)

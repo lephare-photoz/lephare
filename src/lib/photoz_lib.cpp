@@ -343,7 +343,8 @@ PhotoZ::PhotoZ(keymap& key_analysed) {
   // Could decide to apply a single MW E(B-V) to the full catalogue rather than
   // one per source
   mw_global_ebv = ((key_analysed["MW_GLOBAL_EBV"]).split_double("-1", 1))[0];
-  if (mw_global_ebv >= 0) one_mw_ebv = true;
+  // 0 means that the values of each source are used (MW_EBV_FILE)
+  if (mw_global_ebv > 0) one_mw_ebv = true;
 
   /*
     INFO PARAMETERS ON SCREEN AND DOC
@@ -1798,6 +1799,8 @@ void PhotoZ::read_mw_ebv(vector<onesource*> sources) {
   // If MW should be corrected with different EBV value,
   // and if the one single global MW EBV value is not defined
   if ((mw_galametz || mw_classic_extinction) && !one_mw_ebv) {
+    // No file and a global value explicitly at 0: no correction
+    if (mw_ebv_file.substr(0, 4) == "NONE" && mw_global_ebv == 0) return;
     // If a file name is defined
     if (mw_ebv_file.substr(0, 4) != "NONE") {
       // Check if the file exist
