@@ -187,3 +187,13 @@ def test_nan_in_catalogue(conf, tmp_path, cat_fmt):
     assert src.zs == pytest.approx(0.7)
     assert src.ab[2] == pytest.approx(f[2], rel=1e-4, abs=0)
     assert "note" in src.str_inp
+
+
+def test_zero_error_band_rejected(conf):
+    lp.prepare(conf)
+    f = model_flux(conf)
+    err = 0.03 * f
+    err[1] = 0.0
+    _, src = run_source(conf, f, err)
+    assert src.nbused == 5
+    assert src.zmin[0] == pytest.approx(1.0)

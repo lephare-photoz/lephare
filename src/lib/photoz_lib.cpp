@@ -1868,10 +1868,10 @@ void PhotoZ::prep_data(onesource* oneObj) {
   oneObj->rescale_flux_errors(min_err, fac_err);
   // turn fluxes and possibly rescaled flux errors into magnitudes
   oneObj->convertMag();
-  // Keep original magnitudes
-  oneObj->keepOri();
   // Define the filters used for the fit based on the context
   oneObj->fltUsed(gbcont, contforb);
+  // Keep original magnitudes (after fltUsed, which discards undefined bands)
+  oneObj->keepOri();
   return;
 }
 
