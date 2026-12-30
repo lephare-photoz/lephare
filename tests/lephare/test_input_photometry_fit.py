@@ -104,3 +104,25 @@ def test_upper_limits(conf):
     _, src = run_source(conf, f2, e2)
     assert src.zmin[0] == pytest.approx(1.0)
     assert src.chimin[0] < 1
+
+
+def test_vega_magnitudes(conf):
+    lp.prepare(conf)
+    photz = lp.PhotoZ(lp.all_types_to_keymap(conf))
+    # Vega is at m_Vega = 0 in every band.
+    vega = lp.SED("Vega")
+    vega.read(os.path.join(DATA, "vega/VegaLCB.sed"))
+    expected = vega.compute_fluxes(photz.allFilters)
+    src = lp.onesource(0, photz.gridz)
+    src.readsource("0", [0.0] * 6, [0.05] * 6, 0, -99.0, "")
+    src.convertFlux("VEGA", photz.allFilters)
+    assert src.ab == pytest.approx(expected, rel=1e-4, abs=0)
+
+    # End-to-end fit with CAT_MAG VEGA matches the same photometry in AB.
+    f = model_flux(conf)
+    ab_mags = -2.5 * np.log10(f) - 48.6
+    abcor = np.array([flt.abcorr() for flt in photz.allFilters])
+    vega_mags = ab_mags - abcor
+    _, src_vega = run_source(conf, vega_mags, [0.03] * 6, INP_TYPE="M", CAT_MAG="VEGA")
+    assert src_vega.zmin[0] == pytest.approx(1.0)
+    assert src_vega.chimin[0] < 1e-3

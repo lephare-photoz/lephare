@@ -187,7 +187,7 @@ void onesource::convertFlux(const string& catmag,
   if (catmag[0] == 'V') {  // Vega magnitudes
 #pragma GCC ivdep
     for (size_t k = 0; k < allFilters.size(); k++) {
-      if (ab[k] != INVALID_FLUX) ab[k] = mag2flux(ab[k], allFilters[k].ab);
+      if (ab[k] != INVALID_FLUX) ab[k] = mag2flux(ab[k] + allFilters[k].ab);
     }
   } else {
 #pragma GCC ivdep
