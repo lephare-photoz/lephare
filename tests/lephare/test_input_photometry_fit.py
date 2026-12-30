@@ -162,3 +162,28 @@ def test_nz_prior_negative_flux(conf):
     assert src2.indmin[0] >= 0
     assert src2.zmin[0] == pytest.approx(ref_band5.zmin[0])
     assert src2.chimin[0] == pytest.approx(ref_band5.chimin[0])
+
+
+@pytest.mark.parametrize("cat_fmt", ["MEME", "MMEE"])
+def test_nan_in_catalogue(conf, tmp_path, cat_fmt):
+    lp.prepare(conf)
+    f = model_flux(conf)
+    err = 0.03 * f
+    if cat_fmt == "MEME":
+        vals = [f"{x:.5e} {e:.5e}" for x, e in zip(f, err)]
+        vals[1] = "nan nan"
+        line = "1 " + " ".join(vals) + " 0 0.7 note\n"
+    else:
+        fvals = [f"{x:.5e}" for x in f]
+        evals = [f"{e:.5e}" for e in err]
+        fvals[1] = "nan"
+        evals[1] = "nan"
+        line = "1 " + " ".join(fvals) + " " + " ".join(evals) + " 0 0.7 note\n"
+    cat = tmp_path / f"cat_{cat_fmt}.in"
+    cat.write_text(line)
+    photz = lp.PhotoZ(lp.all_types_to_keymap({**conf, "CAT_IN": str(cat), "CAT_FMT": cat_fmt}))
+    src = photz.read_photoz_sources()[0]
+    assert list(src.busnorma) == [1, 0, 1, 1, 1, 1]
+    assert src.zs == pytest.approx(0.7)
+    assert src.ab[2] == pytest.approx(f[2], rel=1e-4, abs=0)
+    assert "note" in src.str_inp
