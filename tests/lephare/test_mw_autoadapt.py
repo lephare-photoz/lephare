@@ -1,0 +1,98 @@
+"""Functional regression tests for Milky Way extinction and auto-adapt."""
+
+import os
+
+import numpy as np
+import pytest
+
+import lephare as lp
+from lephare import default_cosmos_config
+
+DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../data")
+FILTERS = ",".join(f"lsst/total_{b}.pb" for b in "ugrizy")
+
+
+def ab2flux(mag):
+    return 10 ** (-0.4 * (np.array(mag) + 48.6))
+
+
+@pytest.fixture
+def conf(tmp_path, monkeypatch):
+    """Minimal configuration using only local tests/data files."""
+    monkeypatch.setenv("LEPHAREDIR", DATA)
+    monkeypatch.setenv("LEPHAREWORK", str(tmp_path))
+    for d in ("filt", "lib_bin", "lib_mag"):
+        (tmp_path / d).mkdir()
+    lam = np.geomspace(90, 1.0e6, 3000)
+    np.savetxt(
+        tmp_path / "red.sed",
+        np.c_[lam, 1e-9 * (1 + 4 * (lam > 4000)) * (lam > 912) * (lam / 5000) ** -1],
+    )
+    np.savetxt(tmp_path / "blue.sed", np.c_[lam, 1e-9 * (lam > 912) * (lam / 5000) ** -2])
+    np.savetxt(tmp_path / "flat.sed", np.c_[lam, 1e-9 * (lam > 1215) * (lam / 5000) ** -1.5])
+    lists = {"GAL": ["red.sed", "blue.sed"], "QSO": ["flat.sed"], "STAR": ["blue.sed"]}
+    for typ, names in lists.items():
+        (tmp_path / f"{typ}.list").write_text("".join(f"{tmp_path / n}\n" for n in names))
+    c = dict(default_cosmos_config)
+    c.update(
+        {
+            **{f"{t}_SED": str(tmp_path / f"{t}.list") for t in lists},
+            "FILTER_REP": f"{DATA}/filt",
+            "FILTER_LIST": FILTERS,
+            "FILTER_CALIB": "0",
+            "FILTER_FILE": "f",
+            "Z_STEP": "0.1,0,3",
+            "EB_V": "0.,0.2",
+            "EXTINC_LAW": "SB_calzetti.dat",
+            "MOD_EXTINC": "1,99",
+            "EM_LINES": "NO",
+            "EM_DISPERSION": "1.",
+            "ERR_SCALE": "0.",
+            "ERR_FACTOR": "1.",
+            "MAG_ABS": "0,0",
+            "MAG_ABS_QSO": "0,0",
+            "MABS_METHOD": "0",
+            "RF_COLORS": "-1",
+            "Z_INTERP": "NO",
+            "PDZ_OUT": "NONE",
+            "RM_DISCREPANT_BD": "1.e9",
+            "ZPHOTLIB": "CE_COSMOS,QSO_COSMOS,STAR_COSMOS",
+            "EXT_MW_CURVE": "CARDELLI",
+            "MW_GLOBAL_EBV": "-1",
+            "PARA_OUT": "NONE",
+        }
+    )
+    return c
+
+
+def run_source(conf, flux, err, zs=-99.0, mw_ebv=None, **kwargs):
+    c = {**conf, **kwargs}
+    photz = lp.PhotoZ(lp.all_types_to_keymap(c))
+    src = lp.onesource(0, photz.gridz)
+    src.readsource("0", list(flux), list(err), 0, zs, "")
+    if mw_ebv is not None:
+        src.mw_ebv = mw_ebv
+    photz.prep_data(src)
+    photz.run_photoz([src], [0.0] * len(flux))
+    return photz, src
+
+
+def model_flux(conf, typ=lp.GalSED, nummod=1, z=1.0, ebv=0.0, mag=22.0):
+    """Flux of one template of the library, normalised in i."""
+    photz = lp.PhotoZ(lp.all_types_to_keymap(conf))
+    sed = next(
+        s
+        for s in photz.fullLib
+        if isinstance(s, typ) and s.nummod == nummod and abs(s.red - z) < 1e-6 and s.ebv == ebv
+    )
+    return ab2flux(np.array(sed.mag) - sed.mag[3] + mag)
+
+
+def test_galametz_cardelli_rv(conf):
+    lp.prepare({**conf, "APPLY_MW_EXTINCTION": "GALAMETZ"})
+    f = model_flux({**conf, "APPLY_MW_EXTINCTION": "GALAMETZ"})
+    photz_cl, _ = run_source(conf, f, 0.03 * f, APPLY_MW_EXTINCTION="CLASSIC", MW_GLOBAL_EBV="0.1")
+    k_classic = np.array(photz_cl.mw_classic_extinction_values)
+    red = f * 10 ** (-0.4 * 0.1 * k_classic)
+    photz_gal, src = run_source(conf, red, 0.03 * red, APPLY_MW_EXTINCTION="GALAMETZ", mw_ebv=0.1)
+    assert np.array(photz_gal.reddening[src.indmin[0]]) == pytest.approx(k_classic, rel=0.1)
