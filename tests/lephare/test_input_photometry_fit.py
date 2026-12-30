@@ -126,3 +126,19 @@ def test_vega_magnitudes(conf):
     _, src_vega = run_source(conf, vega_mags, [0.03] * 6, INP_TYPE="M", CAT_MAG="VEGA")
     assert src_vega.zmin[0] == pytest.approx(1.0)
     assert src_vega.chimin[0] < 1e-3
+
+
+def test_ascii_library_vega_magnitudes(conf, tmp_path):
+    c_ab = {**conf, "LIB_ASCII": "YES", "MAGTYPE": "AB", "Z_STEP": "0.5,0,1", "EB_V": "0."}
+    lp.prepare(c_ab)
+    photz = lp.PhotoZ(lp.all_types_to_keymap(c_ab))
+    abcor = np.array([flt.abcorr() for flt in photz.allFilters])
+    libs = [("CE_COSMOS.dat", 8), ("QSO_COSMOS.dat", 6), ("STAR_COSMOS.dat", 2)]
+    m_ab = {name: np.loadtxt(tmp_path / "lib_mag" / name, ndmin=2)[0, col : col + 6] for name, col in libs}
+
+    c_vega = {**c_ab, "MAGTYPE": "VEGA"}
+    lp.prepare(c_vega)
+    for name, col in libs:
+        m_vega = np.loadtxt(tmp_path / "lib_mag" / name, ndmin=2)[0, col : col + 6]
+        # m_AB = m_VEGA + ABcor => m_VEGA - m_AB = -ABcor
+        assert m_vega - m_ab[name] == pytest.approx(-abcor, abs=1e-3)

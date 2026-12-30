@@ -1126,7 +1126,7 @@ void GalSED::writeMag(bool outasc, ofstream& ofsBin, ofstream& ofsDat,
       }
     } else {  // VEGA
       for (int k = 0; k < nbFlt; k++) {
-        ofsDat << setw(6) << mag[k] + allFilters[k].ab << " ";
+        ofsDat << setw(6) << mag[k] - allFilters[k].ab << " ";
       }
     }
     for (int k = 0; k < nbFlt; k++) {
@@ -1404,7 +1404,7 @@ void QSOSED::writeMag(bool outasc, ofstream& ofsBin, ofstream& ofsDat,
       }
     } else {  // VEGA
       for (int k = 0; k < nbFlt; k++) {
-        ofsDat << setw(6) << mag[k] + allFilters[k].ab << " ";
+        ofsDat << setw(6) << mag[k] - allFilters[k].ab << " ";
       }
     }
     for (int k = 0; k < nbFlt; k++) {
@@ -1564,7 +1564,7 @@ void StarSED::writeMag(bool outasc, ofstream& ofsBin, ofstream& ofsDat,
       }
     } else {  // VEGA
       for (int k = 0; k < nbFlt; k++) {
-        ofsDat << setw(6) << mag[k] + allFilters[k].ab << " ";
+        ofsDat << setw(6) << mag[k] - allFilters[k].ab << " ";
       }
     }
     // Write the extinction values
