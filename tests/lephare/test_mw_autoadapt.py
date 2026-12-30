@@ -165,3 +165,28 @@ def test_autoadapt_classic_mw(conf):
         photz.prep_data(src)
         srcs.append(src)
     assert photz.compute_offsets(srcs) == pytest.approx([0.0] * 6, abs=0.02)
+
+
+def test_classic_mw_filter_outside_curve(conf, tmp_path):
+    box24 = tmp_path / "box24.pb"
+    lam = np.linspace(200000, 270000, 50)
+    np.savetxt(box24, np.c_[lam, np.ones(50)])
+    flts = ",".join([f"{DATA}/filt/lsst/total_{b}.pb" for b in "ugrizy"] + [str(box24)])
+    c = {
+        **conf,
+        "FILTER_LIST": flts,
+        "FILTER_FILE": "f7",
+        "EXT_MW_CURVE": "MW_seaton.dat",
+    }
+    lp.prepare(c)
+    f = model_flux(c)
+    photz, src = run_source(
+        c,
+        f,
+        0.03 * f,
+        APPLY_MW_EXTINCTION="CLASSIC",
+        MW_GLOBAL_EBV="0.02",
+    )
+    assert photz.mw_classic_extinction_values[-1] == pytest.approx(0.0)
+    assert src.ab[-1] == pytest.approx(f[-1], rel=1e-4, abs=0)
+    assert src.zmin[0] == pytest.approx(1.0)

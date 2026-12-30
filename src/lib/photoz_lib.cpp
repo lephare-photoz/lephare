@@ -558,6 +558,12 @@ PhotoZ::PhotoZ(keymap& key_analysed) {
       for (size_t j = 0; j < allFilters.size(); j++) {
         mw_classic_extinction_values[j] =
             compute_filter_extinction(allFilters[j], milkyWayExtinction);
+        // No correction for the filters not covered by the extinction curve
+        if (mw_classic_extinction_values[j] == INVALID_VAL) {
+          cout << "Filter " << allFilters[j].name
+               << " outside the MW extinction curve: no MW correction" << endl;
+          mw_classic_extinction_values[j] = 0.;
+        }
       }
     } else {
       for (size_t j = 0; j < allFilters.size(); j++) {
