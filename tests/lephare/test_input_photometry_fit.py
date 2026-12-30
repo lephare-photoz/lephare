@@ -142,3 +142,23 @@ def test_ascii_library_vega_magnitudes(conf, tmp_path):
         m_vega = np.loadtxt(tmp_path / "lib_mag" / name, ndmin=2)[0, col : col + 6]
         # m_AB = m_VEGA + ABcor => m_VEGA - m_AB = -ABcor
         assert m_vega - m_ab[name] == pytest.approx(-abcor, abs=1e-3)
+
+
+def test_nz_prior_negative_flux(conf):
+    lp.prepare(conf)
+    f = model_flux(conf)
+    f1, e1 = f.copy(), 0.03 * f
+    e1[3] = 10 * f[3]
+    f1[3] = -0.1 * e1[3]
+    _, ref_noprior = run_source(conf, f1, e1, NZ_PRIOR="-1")
+    _, ref_band5 = run_source(conf, f1, e1, NZ_PRIOR="5")
+    # Single prior band with negative flux: skip prior rather than returning NaN chi2.
+    _, src = run_source(conf, f1, e1, NZ_PRIOR="4")
+    assert src.indmin[0] >= 0
+    assert src.zmin[0] == pytest.approx(ref_noprior.zmin[0])
+    assert src.chimin[0] == pytest.approx(ref_noprior.chimin[0])
+    # Two prior bands: fall back to the second band when the first has negative flux.
+    _, src2 = run_source(conf, f1, e1, NZ_PRIOR="4,5")
+    assert src2.indmin[0] >= 0
+    assert src2.zmin[0] == pytest.approx(ref_band5.zmin[0])
+    assert src2.chimin[0] == pytest.approx(ref_band5.chimin[0])

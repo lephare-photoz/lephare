@@ -684,9 +684,9 @@ constexpr double nz_ft[4] = {0.43199, 0.07995, 0.31162, 0.21220};
 onesource::NzPriorSetup onesource::nzprior_setup(const array<int, 2> bp) const {
   NzPriorSetup s;
   // Apparent magnitude in i band, if possible
-  if (busnorma[bp[0]] == 1) {
+  if (busnorma[bp[0]] == 1 && ab[bp[0]] > 0) {
     s.mi = flux2mag(ab[bp[0]]);
-  } else if (busnorma[bp[1]] == 1) {
+  } else if (busnorma[bp[1]] == 1 && ab[bp[1]] > 0) {
     s.mi = flux2mag(ab[bp[1]]);
   } else {
     return s;
