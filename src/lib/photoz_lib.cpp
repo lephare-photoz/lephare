@@ -1390,11 +1390,12 @@ void auto_adapt(const vector<onesource*> adaptSources, vector<double>& a0,
     // define a vector difference between the observed and predicted mag
     for (auto& oneObj : adaptSources) {
       // Only in the case of a positive flux and a fit successfully performed
-      if (oneObj->mab_ori[k] > 0 && oneObj->indmin[0] > 0 &&
+      if (oneObj->mab[k] > 0 && oneObj->indmin[0] > 0 &&
           oneObj->busnorma[k] == 1) {
         // Same convention as before. Need to be added to predicted magnitude,
         // or substracted to observed magnitudes
-        inter = oneObj->mab_ori[k] - oneObj->magm[k];
+        // mab includes the previous offset, and the MW correction if CLASSIC
+        inter = oneObj->mab[k] + a0pre[k] - oneObj->magm[k];
         // If difference smaller than 1
         if (abs(inter) < 1) diff.push_back(inter);
       }

@@ -142,3 +142,26 @@ def test_galametz_global_ebv_mabs(conf):
     _, per_src = run_source(c_gal, red, 0.03 * red, mw_ebv=0.1)
     _, glob = run_source(c_gal, red, 0.03 * red, MW_GLOBAL_EBV="0.1")
     assert glob.mabs == pytest.approx(per_src.mabs, abs=0.01)
+
+
+def test_autoadapt_classic_mw(conf):
+    lp.prepare(conf)
+    lib = lp.PhotoZ(lp.all_types_to_keymap(conf)).fullLib
+    seds = [s for s in lib if isinstance(s, lp.GalSED) and 0.2 < s.red < 1.5]
+    c = {
+        **conf,
+        "APPLY_MW_EXTINCTION": "CLASSIC",
+        "MW_GLOBAL_EBV": "0.1",
+        "AUTO_ADAPT": "YES",
+        "ADAPT_LIM": "10,30",
+    }
+    photz = lp.PhotoZ(lp.all_types_to_keymap(c))
+    k = np.array(photz.mw_classic_extinction_values)
+    srcs = []
+    for s in seds:
+        f = ab2flux(np.array(s.mag) - s.mag[3] + 21 + 0.1 * k)
+        src = lp.onesource(0, photz.gridz)
+        src.readsource("0", list(f), list(0.03 * f), 0, s.red, "")
+        photz.prep_data(src)
+        srcs.append(src)
+    assert photz.compute_offsets(srcs) == pytest.approx([0.0] * 6, abs=0.02)
