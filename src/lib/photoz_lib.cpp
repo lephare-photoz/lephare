@@ -1860,6 +1860,8 @@ void PhotoZ::read_mw_ebv(vector<onesource*> sources) {
   asscoiated uncertainties)
 */
 void PhotoZ::prep_data(onesource* oneObj) {
+  // A global MW E(B-V) replaces the value of each source
+  if (one_mw_ebv) oneObj->mw_ebv = mw_global_ebv;
   // Convert the magnitude in fluxes if needed
   if (typm[0] == 'M') oneObj->convertFlux(catmag, allFilters);
   // Rescale the flux errors if needed

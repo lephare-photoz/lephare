@@ -123,3 +123,22 @@ def test_mw_global_ebv_zero_uses_per_source(conf, tmp_path):
     photz_f.prep_data(src_f)
     photz_f.run_photoz([src_f], [0.0] * 6)
     assert src_f.ab == pytest.approx(f, rel=1e-3, abs=0)
+
+
+def test_galametz_global_ebv_mabs(conf):
+    lp.prepare({**conf, "APPLY_MW_EXTINCTION": "GALAMETZ", "EXT_MW_CURVE": "MW_seaton.dat"})
+    c_gal = {**conf, "APPLY_MW_EXTINCTION": "GALAMETZ", "EXT_MW_CURVE": "MW_seaton.dat"}
+    f = model_flux(c_gal)
+    photz_cl, _ = run_source(
+        conf,
+        f,
+        0.03 * f,
+        APPLY_MW_EXTINCTION="CLASSIC",
+        EXT_MW_CURVE="MW_seaton.dat",
+        MW_GLOBAL_EBV="0.1",
+    )
+    k_classic = np.array(photz_cl.mw_classic_extinction_values)
+    red = f * 10 ** (-0.4 * 0.1 * k_classic)
+    _, per_src = run_source(c_gal, red, 0.03 * red, mw_ebv=0.1)
+    _, glob = run_source(c_gal, red, 0.03 * red, MW_GLOBAL_EBV="0.1")
+    assert glob.mabs == pytest.approx(per_src.mabs, abs=0.01)
