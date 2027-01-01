@@ -1565,6 +1565,9 @@ void onesource::write_pdz(vector<string> pdztype,
 void onesource::interp_lib(vector<SED*>& fulllib,
                            const vector<vector<double>>& flux) {
   magm.clear();
+  magm0.clear();
+  kap.clear();
+
   // all the sizes in in the fulllib SED should be identical to the
   // bands saved in the onesource object
   size_t imagm = ab.size();
