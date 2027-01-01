@@ -1147,11 +1147,20 @@ string PhotoZ::prep_header(vector<string> outkeywords) {
 }
 
 /*
+ Read one value of the input catalogue. operator>> does not understand nan/inf:
+ it would leave the stream in error, and lose the rest of the line. A missing
+ value is a NaN, and the band is then not used.
+*/
+static double read_double(istream& ss) {
+  string val;
+  if (!(ss >> val)) return NAN;
+  return strtod(val.c_str(), nullptr);
+}
+
+/*
  READ THE SOURCE IN THE INPUT CATALOGUE, CHOICE BETWEEN VARIOUS FORMATS
 */
 void PhotoZ::readsource(onesource* src, const string line) {
-  double dab, dsab;
-
   // put the line into the stream ss
   stringstream ss(line);
   // Read the identifiant
@@ -1162,23 +1171,20 @@ void PhotoZ::readsource(onesource* src, const string line) {
 
     // Loop over each filter and store the flux+err
     for (int k = 0; k < imagm; k++) {
-      ss >> dab >> dsab;
-      src->ab.push_back(dab);
-      src->sab.push_back(dsab);
+      src->ab.push_back(read_double(ss));
+      src->sab.push_back(read_double(ss));
     }
 
   } else {  // Case mag mag err err MMEE
 
     // Loop over each filter and store the flux
     for (int k = 0; k < imagm; k++) {
-      ss >> dab;
-      src->ab.push_back(dab);
+      src->ab.push_back(read_double(ss));
     }
 
     // Loop over each filter and store the errors
     for (int k = 0; k < imagm; k++) {
-      ss >> dsab;
-      src->sab.push_back(dsab);
+      src->sab.push_back(read_double(ss));
     }
   }
 
@@ -1862,10 +1868,10 @@ void PhotoZ::prep_data(onesource* oneObj) {
   oneObj->rescale_flux_errors(min_err, fac_err);
   // turn fluxes and possibly rescaled flux errors into magnitudes
   oneObj->convertMag();
-  // Keep original magnitudes
-  oneObj->keepOri();
   // Define the filters used for the fit based on the context
   oneObj->fltUsed(gbcont, contforb);
+  // Keep original magnitudes (after fltUsed, which discards undefined bands)
+  oneObj->keepOri();
   return;
 }
 
