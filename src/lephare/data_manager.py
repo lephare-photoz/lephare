@@ -163,13 +163,12 @@ class DataManager:
     def remove_empty_run_directories(self):
         """Remove any empty run directories from the cache. If any file exists in
         any of the subdirectories, the run directory is not considered empty.
-        Note that we generate a new run directory if the work directory is no longer
-        a symlink."""
+        Note that we generate a new run directory if the one linked to the work
+        directory has been removed."""
         default_os_cache = user_cache_dir("lephare", ensure_exists=True)
         work_sub_directories = ["filt", "lib_bin", "lib_mag", "zphota"]
         runs_dir = os.path.join(default_os_cache, "runs")
         work_dir = os.path.join(default_os_cache, "work")
-        symlink_target = os.readlink(work_dir)
 
         # Remove empty directories (only if all subdirs are empty)
         for run_name in os.listdir(runs_dir):
@@ -184,7 +183,8 @@ class DataManager:
                     os.rmdir(os.path.join(run_dir, sub_dir))
                 os.rmdir(run_dir)
 
-        # If we removed the work dir's symlink target, replace with new run dir:
-        if symlink_target not in os.listdir(runs_dir):
-            print("Work directory is no longer a symlink. Creating new run.")
+        # If we removed the work dir's symlink target, replace with new run dir
+        # (exists follows the symlink, and is False if the link is broken):
+        if not os.path.exists(work_dir):
+            print("The current run directory was empty and has been removed. Creating new run.")
             self.create_new_run()
