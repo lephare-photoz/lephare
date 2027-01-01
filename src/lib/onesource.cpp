@@ -1574,38 +1574,29 @@ void onesource::interp_lib(vector<SED*>& fulllib,
 
   // Take the value of zs to interpolate in the library
   if (indmin[0] >= 0) {
-    // If zs is above or below the best fit bin
-    int sens = int(copysign(1.0, consiz - (fulllib[indmin[0]]->red)));
-    // Since galaxy templates are duplicated when add dispersion in emission
-    // lines, need to go to the next template having a different redshift
-    int deca = sens;
-    if ((size_t)(indmin[0] + deca) <= fulllib.size() - 1) {
-      while (fulllib[indmin[0]]->red == fulllib[indmin[0] + deca]->red) {
-        deca += sens;
-        if ((size_t)(indmin[0] + deca) >= fulllib.size() ||
-            indmin[0] + deca < 0) {
-          deca = 0;
-          break;
-        }
-      }
-    } else {
-      deca = 0;
-    }
-
-    // Check if the next template is still the good one (could happen with BC03
-    // if age close to the age of the Universe) If not, the redshift would be
-    // zero, so no interpolation can be done if it happens
-    if (fulllib[indmin[0] + deca]->red < 1.e-10) deca = 0;
+    // In the library, the redshift is the fastest varying parameter: the next
+    // (or previous) redshift of a given template is the next (or previous)
+    // element. Look on the side of consiz with respect to the best fit bin
+    const int indbest = indmin[0];
+    int indnext = indbest + (consiz >= fulllib[indbest]->red ? 1 : -1);
+    // No interpolation (indnext = indbest) if outside of the library, if the
+    // neighbour belongs to another template (sharing index_z0 ensures the same
+    // model, age, extinction and emission line fraction), or if it is the
+    // rest-frame template, which has no distance modulus
+    if (indnext < 0 || (size_t)indnext >= fulllib.size() ||
+        fulllib[indnext]->index_z0 != fulllib[indbest]->index_z0 ||
+        fulllib[indnext]->red < 1.e-10)
+      indnext = indbest;
 
     // Store in two SED around zs
-    const SED& SEDa = *fulllib[indmin[0]];
-    const SED& SEDb = *fulllib[indmin[0] + deca];
+    const SED& SEDa = *fulllib[indbest];
+    const SED& SEDb = *fulllib[indnext];
     vector<double> magma(imagm), magmb(imagm);
     for (int k = 0; k < imagm; k++) {
       // Use the flux from the lib which could change with MW extinction
-      if (flux[indmin[0]][k] > 0 && flux[indmin[0] + deca][k] > 0) {
-        magma[k] = flux2mag(flux[indmin[0]][k]);
-        magmb[k] = flux2mag(flux[indmin[0] + deca][k]);
+      if (flux[indbest][k] > 0 && flux[indnext][k] > 0) {
+        magma[k] = flux2mag(flux[indbest][k]);
+        magmb[k] = flux2mag(flux[indnext][k]);
       } else {
         // Case of negative predicted flux (occurs in FIR fit)
         magma[k] = SEDa.mag[k];
@@ -1615,22 +1606,22 @@ void onesource::interp_lib(vector<SED*>& fulllib,
 
     // Check that the interpolation can be done
     // same model in the library around zs
-    if (SEDa.is_same_model(SEDb) && deca != 0) {
+    if (indnext != indbest) {
       // Linear factor for interpolation
-      double a = abs((consiz - SEDa.red) / (SEDa.red - SEDb.red));
-      if (abs(SEDa.age - SEDb.age) > 1.)
-        cout << " ALARM " << SEDa.age << " " << SEDb.age << endl;
+      const double a = abs((consiz - SEDa.red) / (SEDa.red - SEDb.red));
 
       // Loop over the filters
       for (int k = 0; k < imagm; k++) {
-        // Check if the interpolation if possible
-        if (SEDb.mag[k] > 90) a = 0.0;
+        // The interpolation is possible only if the template is defined in this
+        // filter at both redshifts. Otherwise, keep the best fit bin for this
+        // filter, without any impact on the other filters
+        const bool valid = abs(SEDa.mag[k]) < 90 && abs(SEDb.mag[k]) < 90 &&
+                           abs(SEDa.kcorr[k]) < 90 && abs(SEDb.kcorr[k]) < 90;
         // Interpolation of the predicted magnitudes.
-        magm.push_back(a * magmb[k] + (1. - a) * magma[k]);
-        // Check if the interpolation if possible
-        if (SEDb.kcorr[k] > 90) a = 0.0;
+        magm.push_back(valid ? a * magmb[k] + (1. - a) * magma[k] : magma[k]);
         // Interpolation of the k-corrections
-        kap.push_back(a * SEDb.kcorr[k] + (1. - a) * SEDa.kcorr[k]);
+        kap.push_back(valid ? a * SEDb.kcorr[k] + (1. - a) * SEDa.kcorr[k]
+                            : SEDa.kcorr[k]);
       }
 
     } else {
@@ -1642,19 +1633,10 @@ void onesource::interp_lib(vector<SED*>& fulllib,
       }
     }
 
-    // Retrieve the rest-frame magnitudes
-    int index0 = indmin[0];
-    // go down in the index as long as the redshift >0 and that the model is the
-    // same
-    while ((*(fulllib[index0])).red > 1.e-20 &&
-           SEDa.is_same_model(*fulllib[index0])) {
-      index0--;
-    }
-    if ((*(fulllib[index0])).red > 1.e-20)
-      cout << " do not find redshift 0 for rest-frame colors. Problem." << endl;
-    // Store the predicted magnitudes at z=0
+    // Store the predicted magnitudes at z=0, for the same template
+    const SED& SEDz0 = *fulllib[SEDa.index_z0];
     for (int k = 0; k < imagm; k++) {
-      magm0.push_back((*(fulllib[index0])).mag[k]);
+      magm0.push_back(SEDz0.mag[k]);
     }
 
     // Rescale the predicted magnitudes with the template scaling dm
