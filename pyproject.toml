@@ -59,7 +59,7 @@ test = ["pytest"]
 
 [build-system]
 requires = [
-    "setuptools>=62", # Used to build and package the Python project
+    "setuptools>=77", # Used to build and package the Python project (77 for license-files)
     "setuptools_scm>=6.2", # Gets release version from git. Makes it available programmatically
     "pybind11>=2.11", # Used to create Python bindings for C++ code
     "cmake", # Used to build C++ code
