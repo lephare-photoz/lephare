@@ -2,10 +2,9 @@
 
 import os
 
+import lephare as lp
 import numpy as np
 import pytest
-
-import lephare as lp
 from lephare import default_cosmos_config
 
 DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "../data")
