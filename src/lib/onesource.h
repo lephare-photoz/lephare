@@ -510,9 +510,11 @@ class onesource {
   /// generatePDF(). The statistics are centered on the PDF maximum.
   /// @param params: parameters of the flag
   void compute_zflag(const FlagParams& params);
-  /*! Interpolate the predicted magnitudes (#magm) of the best-fit template
-   * at the redshift #consiz, between the two adjacent grid points of
-   * @p fulllib
+  /*! Interpolate the predicted magnitudes (#magm) and the k-corrections (#kap)
+   * of the best-fit galaxy template at the redshift #consiz, between the two
+   * adjacent grid points of @p fulllib. Also store its rest-frame magnitudes
+   * (#magm0). A band in which the template is not defined at one of the two
+   * redshifts is not interpolated.
    * @param fulllib: SED library the source was fit against
    * @param flux: predicted flux of each library template, in each band
    */
