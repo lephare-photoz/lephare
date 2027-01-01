@@ -98,13 +98,11 @@ void onesource::fltUsed(const long gbcont, const long contforb) {
     }
 
     // reject band if error=0. Not possible to include in the chi2
-    // LCOV_EXCL_START
     if (sab[k] == 0) {
       bused[k] = 0;
       ab[k] = -99.9;
       sab[k] = -99.9;
     }
-    // LCOV_EXCL_STOP
 
     // Initialise the mask used for normalisation at the same value than bused
     busnorma.push_back(bused[k]);
@@ -169,7 +167,6 @@ void onesource::fltUsedIR(const long fir_cont, const long fir_scale,
 /*
  CONVERT THE MAG INTO FLUX IF NECESSARY
 */
-// LCOV_EXCL_START
 void onesource::convertFlux(const string& catmag,
                             const vector<flt> allFilters) {
   size_t imagm = allFilters.size();
@@ -202,7 +199,6 @@ void onesource::convertFlux(const string& catmag,
   }
   return;
 }
-// LCOV_EXCL_STOP
 
 /*
  CONVERT THE FLUX INTO MAG
