@@ -1,11 +1,22 @@
+import datetime
 import os
 import tempfile
-import time
 from unittest.mock import patch
 
 import pytest
 from lephare import data_manager as dm
 from platformdirs import user_cache_dir
+
+
+@pytest.fixture
+def ticking_clock():
+    """Replace the clock of the data manager by one moving forward by one second
+    each time it is read, so that each run directory has a different timestamp"""
+    start = datetime.datetime(2026, 1, 1)
+    ticks = (start + datetime.timedelta(seconds=k) for k in range(60))
+    with patch("lephare.data_manager.datetime") as mock_datetime:
+        mock_datetime.datetime.now.side_effect = ticks
+        yield
 
 
 def test_data_manager_default_directories(unset_env_vars):
@@ -72,7 +83,7 @@ def test_create_new_run_in_mock_cache_dir(unset_env_vars):
             assert len(os.listdir(os.path.join(tmpdir, "runs"))) == 1
 
 
-def test_create_new_run_creates_symlink(unset_env_vars):
+def test_create_new_run_creates_symlink(unset_env_vars, ticking_clock):
     """Make sure that the expected symlinked directory structure is created"""
     with tempfile.TemporaryDirectory() as tmpdir:
         with patch("lephare.data_manager.user_cache_dir", return_value=tmpdir):
@@ -85,11 +96,11 @@ def test_create_new_run_creates_symlink(unset_env_vars):
             # Check the symlink exists
             assert os.path.islink(os.path.join(tmpdir, "work"))
             assert os.path.realpath(os.path.join(tmpdir, "work")) == os.path.realpath(
-                os.path.join(tmpdir, "runs", os.listdir(os.path.join(tmpdir, "runs"))[0])
+                os.path.join(tmpdir, "runs", max(os.listdir(os.path.join(tmpdir, "runs"))))
             )
 
 
-def test_create_new_run_overwrites_symlink(unset_env_vars):
+def test_create_new_run_overwrites_symlink(unset_env_vars, ticking_clock):
     """Make sure that the expected symlinked directory structure is created, and
     the previous symlink is overwritten"""
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -97,15 +108,12 @@ def test_create_new_run_overwrites_symlink(unset_env_vars):
             # Set up data manager and make a run
             new_dm = dm.DataManager()
             new_dm.configure_directories()
-            new_dm.create_new_run()
-            # Sleep for a second to ensure the timestamp is different
-            time.sleep(1)
             # Create a new run
             new_dm.create_new_run()
             # Check the symlink has been moved from the original directory to new directory
             sorted_timestamped_dirs = sorted(os.listdir(os.path.join(tmpdir, "runs")))
-            assert os.readlink(os.path.join(tmpdir, "work")) != sorted_timestamped_dirs[0]
-            assert os.readlink(os.path.join(tmpdir, "work")) != sorted_timestamped_dirs[-1]
+            assert len(sorted_timestamped_dirs) == 2
+            assert os.path.basename(os.readlink(os.path.join(tmpdir, "work"))) == sorted_timestamped_dirs[-1]
 
 
 def test_create_work_subdirectories():
@@ -143,7 +151,7 @@ def test_create_work_subdirectories_with_existing_directories():
             assert file.read() == "test"
 
 
-def test_remove_empty_run_directories(unset_env_vars):
+def test_remove_empty_run_directories(unset_env_vars, ticking_clock):
     """Make sure that the method to remove empty run directories does remove
     empty directories."""
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -152,13 +160,10 @@ def test_remove_empty_run_directories(unset_env_vars):
             # Set up data manager and make a run
             new_dm = dm.DataManager()
             new_dm.configure_directories()
-            new_dm.create_new_run()
             # Assert there's just one run directory
             assert len(os.listdir(runs_dir)) == 1
-            # Make more (sleeping to ensure timestamps are different)
-            time.sleep(1)
+            # Make more
             new_dm.create_new_run()
-            time.sleep(1)
             new_dm.create_new_run()
             # Assert there are now three run directories
             assert len(os.listdir(runs_dir)) == 3
@@ -166,22 +171,21 @@ def test_remove_empty_run_directories(unset_env_vars):
             new_dm.remove_empty_run_directories()
             # Assert there's just one run directory (the new one created to preserve symlink)
             assert len(os.listdir(runs_dir)) == 1
+            assert os.path.isdir(os.path.join(tmpdir, "work"))
 
 
-def test_remove_empty_skips_nonempty_symlinked_run(unset_env_vars):
+def test_remove_empty_skips_nonempty_symlinked_run(unset_env_vars, ticking_clock):
     """Make sure that the method to remove empty run directories does not remove
     non-empty directories. This is the case where the non-empty directory is the
     symlinked work directory, so we do not need to generate a new run directory
     to preserve the symlink."""
     with tempfile.TemporaryDirectory() as tmpdir:
         with patch("lephare.data_manager.user_cache_dir", return_value=tmpdir):
-            # Set up data manager and make three runs (sleeping for diff timestamps)
+            # Set up data manager and make three runs (the first one is made by
+            # configure_directories)
             new_dm = dm.DataManager()
             new_dm.configure_directories()
             new_dm.create_new_run()
-            time.sleep(1)
-            new_dm.create_new_run()
-            time.sleep(1)
             new_dm.create_new_run()
             # Assert there are now three run directories
             assert len(os.listdir(os.path.join(tmpdir, "runs"))) == 3
@@ -191,24 +195,23 @@ def test_remove_empty_skips_nonempty_symlinked_run(unset_env_vars):
                 file.write("not empty!")
             # Remove the empty run directories
             new_dm.remove_empty_run_directories()
-            # Assert there's just one run directory
-            assert len(os.listdir(os.path.join(tmpdir, "runs"))) == 1
+            # Assert there's just one run directory, still linked to work
+            assert os.listdir(os.path.join(tmpdir, "runs")) == [most_recent_run]
+            assert os.path.isfile(os.path.join(tmpdir, "work", "filt", "test.txt"))
 
 
-def test_remove_empty_skips_nonempty_non_symlinked_run(unset_env_vars):
+def test_remove_empty_skips_nonempty_non_symlinked_run(unset_env_vars, ticking_clock):
     """Make sure that the method to remove empty run directories does not remove
     non-empty directories. This is the case where the non-empty directory is not
     the symlinked work directory, so we need to generate a new run directory to
     preserve the symlink."""
     with tempfile.TemporaryDirectory() as tmpdir:
         with patch("lephare.data_manager.user_cache_dir", return_value=tmpdir):
-            # Set up data manager and make three runs (sleeping for diff timestamps)
+            # Set up data manager and make three runs (the first one is made by
+            # configure_directories)
             new_dm = dm.DataManager()
             new_dm.configure_directories()
             new_dm.create_new_run()
-            time.sleep(1)
-            new_dm.create_new_run()
-            time.sleep(1)
             new_dm.create_new_run()
             # Assert there are now three run directories
             assert len(os.listdir(os.path.join(tmpdir, "runs"))) == 3
