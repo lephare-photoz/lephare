@@ -279,7 +279,7 @@ void onesource::correct_classic_mw(const vector<double>& Alamb_corr,
   double ebv = this->mw_ebv > 0 ? this->mw_ebv : 0.;
   // Replace by the global ebv when exist.
   // So, the global EBV overwrite all others
-  ebv = mw_global_ebv >= 0 ? mw_global_ebv : ebv;
+  ebv = mw_global_ebv > 0 ? mw_global_ebv : ebv;
   // Don't do anything if ebv=0
   if (ebv == 0.) return;
 
@@ -1563,7 +1563,8 @@ void onesource::write_pdz(vector<string> pdztype,
  Do it only for GAL
 */
 void onesource::interp_lib(vector<SED*>& fulllib,
-                           const vector<vector<double>>& flux) {
+                           const vector<vector<double>>& flux,
+                           const cosmo& lcdm) {
   magm.clear();
   magm0.clear();
   kap.clear();
@@ -1613,6 +1614,14 @@ void onesource::interp_lib(vector<SED*>& fulllib,
       }
     }
 
+    // The scaling is given at consiz: only the k-correction should be
+    // interpolated, the distance modulus is known exactly
+    const double dmod = lcdm.distMod(consiz);
+    for (int k = 0; k < imagm; k++) {
+      magma[k] += dmod - SEDa.distMod;
+      magmb[k] += dmod - SEDb.distMod;
+    }
+
     // Check that the interpolation can be done
     // same model in the library around zs
     if (SEDa.is_same_model(SEDb) && deca != 0) {
@@ -1637,7 +1646,7 @@ void onesource::interp_lib(vector<SED*>& fulllib,
       // No interpolation is possible
       // Loop over the filters
       for (int k = 0; k < imagm; k++) {
-        magm.push_back(SEDa.mag[k]);
+        magm.push_back(magma[k]);
         kap.push_back(SEDa.kcorr[k]);
       }
     }

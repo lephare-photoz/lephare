@@ -94,11 +94,12 @@ Mag::Mag(keymap& key_analysed)
     double lmax = 10000000;
     double lextg, extg;
 
-    // computes the galactic extinction
-    double dlbd = (lmax - lmin) / 10000.;
+    // computes the galactic extinction, on a logarithmic grid (4A at 4000A).
+    // cardelli_law returns A(lbd)/Av, A(lbd)/E(B-V) is needed (Rv=3.1)
+    double dlog = log(lmax / lmin) / 10000.;
     for (int i = 0; i < 10001; i++) {
-      lextg = lmin + double(i) * dlbd;
-      extg = cardelli_law(lextg);
+      lextg = lmin * exp(double(i) * dlog);
+      extg = 3.1 * cardelli_law(lextg);
       milkyWayExtinction.add_element(lextg, extg);
     }
   }

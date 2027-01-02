@@ -324,11 +324,12 @@ PhotoZ::PhotoZ(keymap& key_analysed) {
       double lmax = 10000000;
       double lextg, extg;
 
-      // computes the galactic extinction
-      double dlbd = (lmax - lmin) / 10000.;
+      // computes the galactic extinction, on a logarithmic grid (4A at 4000A).
+      // cardelli_law returns A(lbd)/Av, A(lbd)/E(B-V) is needed (Rv=3.1)
+      double dlog = log(lmax / lmin) / 10000.;
       for (int i = 0; i < 10001; i++) {
-        lextg = lmin + double(i) * dlbd;
-        extg = cardelli_law(lextg);
+        lextg = lmin * exp(double(i) * dlog);
+        extg = 3.1 * cardelli_law(lextg);
         milkyWayExtinction.add_element(lextg, extg);
       }
     }
@@ -342,7 +343,8 @@ PhotoZ::PhotoZ(keymap& key_analysed) {
   // Could decide to apply a single MW E(B-V) to the full catalogue rather than
   // one per source
   mw_global_ebv = ((key_analysed["MW_GLOBAL_EBV"]).split_double("-1", 1))[0];
-  if (mw_global_ebv >= 0) one_mw_ebv = true;
+  // 0 means that the values of each source are used (MW_EBV_FILE)
+  if (mw_global_ebv > 0) one_mw_ebv = true;
 
   /*
     INFO PARAMETERS ON SCREEN AND DOC
@@ -556,6 +558,12 @@ PhotoZ::PhotoZ(keymap& key_analysed) {
       for (size_t j = 0; j < allFilters.size(); j++) {
         mw_classic_extinction_values[j] =
             compute_filter_extinction(allFilters[j], milkyWayExtinction);
+        // No correction for the filters not covered by the extinction curve
+        if (mw_classic_extinction_values[j] == INVALID_VAL) {
+          cout << "Filter " << allFilters[j].name
+               << " outside the MW extinction curve: no MW correction" << endl;
+          mw_classic_extinction_values[j] = 0.;
+        }
       }
     } else {
       for (size_t j = 0; j < allFilters.size(); j++) {
@@ -1346,9 +1354,12 @@ vector<double> PhotoZ::run_autoadapt(vector<onesource*> adaptSources) {
         // Interpolation of the predicted magnitudes, scaling at zs, checking
         // first that the fit was sucessfull
         if (oneObj->indmin[0] >= 0) {
+          // The scaling is measured at the redshift of the grid: change it to
+          // zs
+          oneObj->interp(true, false, lcdm);
           // interp_lib uses consiz to define the position of interpolation
           oneObj->consiz = oneObj->zs;
-          oneObj->interp_lib(fullLib, flux);
+          oneObj->interp_lib(fullLib, flux, lcdm);
         }
         if (verbose)
           cout << " Fit source for adapt " << oneObj->spec << "  \r " << flush;
@@ -1388,11 +1399,12 @@ void auto_adapt(const vector<onesource*> adaptSources, vector<double>& a0,
     // define a vector difference between the observed and predicted mag
     for (auto& oneObj : adaptSources) {
       // Only in the case of a positive flux and a fit successfully performed
-      if (oneObj->mab_ori[k] > 0 && oneObj->indmin[0] > 0 &&
+      if (oneObj->mab[k] > 0 && oneObj->indmin[0] > 0 &&
           oneObj->busnorma[k] == 1) {
         // Same convention as before. Need to be added to predicted magnitude,
         // or substracted to observed magnitudes
-        inter = oneObj->mab_ori[k] - oneObj->magm[k];
+        // mab includes the previous offset, and the MW correction if CLASSIC
+        inter = oneObj->mab[k] + a0pre[k] - oneObj->magm[k];
         // If difference smaller than 1
         if (abs(inter) < 1) diff.push_back(inter);
       }
@@ -1797,6 +1809,8 @@ void PhotoZ::read_mw_ebv(vector<onesource*> sources) {
   // If MW should be corrected with different EBV value,
   // and if the one single global MW EBV value is not defined
   if ((mw_galametz || mw_classic_extinction) && !one_mw_ebv) {
+    // No file and a global value explicitly at 0: no correction
+    if (mw_ebv_file.substr(0, 4) == "NONE" && mw_global_ebv == 0) return;
     // If a file name is defined
     if (mw_ebv_file.substr(0, 4) != "NONE") {
       // Check if the file exist
@@ -1856,6 +1870,8 @@ void PhotoZ::read_mw_ebv(vector<onesource*> sources) {
   asscoiated uncertainties)
 */
 void PhotoZ::prep_data(onesource* oneObj) {
+  // A global MW E(B-V) replaces the value of each source
+  if (one_mw_ebv) oneObj->mw_ebv = mw_global_ebv;
   // Convert the magnitude in fluxes if needed
   if (typm[0] == 'M') oneObj->convertFlux(catmag, allFilters);
   // Rescale the flux errors if needed
@@ -2044,6 +2060,9 @@ void PhotoZ::run_photoz(vector<onesource*> sources, const vector<double>& a0) {
       // zgmed We only work on GAL solutions here
       auto validfix = validLib(oneObj->zgmed[0]);
       oneObj->fit(lightLib, flux, validfix, bp, restrict_rf);
+      if (oneObj->indmin[0] >= 0)
+        oneObj->dmmin[0] *= lcdm.flux_rescaling(fullLib[oneObj->indmin[0]]->red,
+                                                oneObj->consiz);
 
     } else {
       oneObj->consiz = oneObj->zmin[0];
@@ -2054,7 +2073,7 @@ void PhotoZ::run_photoz(vector<onesource*> sources, const vector<double>& a0) {
     if (mw_galametz) oneObj->correct_galametz_mw(reddening);
 
     // Interpolation at the new redshift  (only gal for the moment)
-    oneObj->interp_lib(fullLib, flux_no_mw);
+    oneObj->interp_lib(fullLib, flux_no_mw, lcdm);
     // Compute absolute magnitudes
     oneObj->absmag(goodFlt, maxkcol, lcdm, gridz);
     // Compute zmax and M_faint
@@ -2344,12 +2363,15 @@ void PhotoZ::physical_parameters(onesource& src) {
     auto valid = validLib(src.zgmed[0]);
     // Use the flux with no  MW since ab mag corrected in fit
     src.fit(lightLib, flux_no_mw, valid, bp, restrict_rf);
+    if (src.indmin[0] >= 0)
+      src.dmmin[0] *=
+          lcdm.flux_rescaling(fullLib[src.indmin[0]]->red, src.consiz);
   } else {
     src.consiz = src.zmin[0];
   }
 
   // Interpolation at the new redshift  (only gal for the moment)
-  src.interp_lib(fullLib, flux_no_mw);
+  src.interp_lib(fullLib, flux_no_mw, lcdm);
 
   // Compute absolute magnitudes
   src.absmag(goodFlt, maxkcol, lcdm, gridz);
