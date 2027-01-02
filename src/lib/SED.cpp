@@ -405,47 +405,45 @@ void SED::sumSpectra(SED addSED, const double rescal) {
 */
 void SED::reduce_memory(const vector<flt>& allFlt) {
   // Only in the case z>0 and lamb_flux is defined
-  if ((red >= 1.e-20) && (lamb_flux.size() > 0)) {
-    size_t skipped = 0;
-    // keep the first for interpolation
-    for (size_t k = 1; k < lamb_flux.size() - 1; ++k) {
-      bool keep = false;
-      for (const auto& flt : allFlt) {
-        // Set the flag if the current SED point is within the filter support,
-        // Keep the value just before the filter
-        if ((lamb_flux[k].lamb <= flt.lmin()) &&
-            (lamb_flux[k + 1].lamb >= flt.lmin())) {
-          keep = true;
-          break;
-        }
-        // Keep the values inside the filter
-        if ((lamb_flux[k].lamb >= flt.lmin()) &&
-            (lamb_flux[k].lamb <= flt.lmax())) {
-          keep = true;
-          break;
-        }
-        // Keep the value just after the filter
-        if ((lamb_flux[k - 1].lamb <= flt.lmax()) &&
-            (lamb_flux[k].lamb >= flt.lmax())) {
-          keep = true;
-          break;
-        }
-      }
+  if (!((red >= 1.e-20) && (lamb_flux.size() > 0))) return;
 
-      // keep the parts below the filter curves
-      if (keep) {
-        lamb_flux[k - skipped] = lamb_flux[k];
-      } else {
-        skipped += 1;
-      }
-    }
+  const size_t n = lamb_flux.size();
+  vector<bool> keep(n, false);
+  // keep the first and the last for interpolation
+  keep.front() = true;
+  keep.back() = true;
 
-    // keep the last for interpolation
-    lamb_flux[lamb_flux.size() - 1 - skipped] = lamb_flux[lamb_flux.size() - 1];
+  // lamb_flux is sorted in lambda, so the points needed by a filter are
+  // contiguous
+  for (const auto& filter : allFlt) {
+    // first point with lamb >= lmin
+    const auto lo =
+        lower_bound(lamb_flux.begin(), lamb_flux.end(), filter.lmin());
+    // first point with lamb > lmax
+    const auto hi = upper_bound(
+        lo, lamb_flux.end(), filter.lmax(),
+        [](double lamb, const oneElLambda& el) { return lamb < el.lamb; });
 
-    lamb_flux.resize(lamb_flux.size() - skipped, oneElLambda(0, 0));
-    lamb_flux.shrink_to_fit();
+    // start from the point just before the filter, if there is one
+    size_t first = lo - lamb_flux.begin();
+    if (first > 0) --first;
+    // stop at the point just after the filter, if there is one
+    size_t last = hi - lamb_flux.begin();
+    if (last == n) --last;
+
+    for (size_t k = first; k <= last; ++k) keep[k] = true;
   }
+
+  // move the kept points to the front, then drop the rest
+  size_t nkept = 0;
+  for (size_t k = 0; k < n; ++k) {
+    if (keep[k]) {
+      lamb_flux[nkept] = lamb_flux[k];
+      ++nkept;
+    }
+  }
+  lamb_flux.erase(lamb_flux.begin() + nkept, lamb_flux.end());
+  lamb_flux.shrink_to_fit();
 }
 
 void SED::generate_spectra(double zin, double dmin) {
