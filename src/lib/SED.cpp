@@ -405,45 +405,45 @@ void SED::sumSpectra(SED addSED, const double rescal) {
 */
 void SED::reduce_memory(const vector<flt>& allFlt) {
   // Only in the case z>0 and lamb_flux is defined
-  if ((red >= 1.e-20) && (lamb_flux.size() > 0)) {
-    vector<bool> flags;
-    flags.resize(lamb_flux.size(), false);
+  if (!((red >= 1.e-20) && (lamb_flux.size() > 0))) return;
 
-    for (const auto& flt : allFlt) {
-      // Loop over all the lambda of the SED
-      for (size_t k = 1; k < lamb_flux.size() - 1; ++k) {
-        // Set the flag if the current SED point is within the filter support,
-        // Keep the value just before the filter
-        if ((lamb_flux[k].lamb <= flt.lmin()) &&
-            (lamb_flux[k + 1].lamb >= flt.lmin()))
-          flags[k] = true;
-        // Keep the values inside the filter
-        if ((lamb_flux[k].lamb >= flt.lmin()) &&
-            (lamb_flux[k].lamb <= flt.lmax()))
-          flags[k] = true;
-        // Keep the value just after the filter
-        if ((lamb_flux[k - 1].lamb <= flt.lmax()) &&
-            (lamb_flux[k].lamb >= flt.lmax()))
-          flags[k] = true;
-      }
-    }
+  const size_t n = lamb_flux.size();
+  vector<bool> keep(n, false);
+  // keep the first and the last for interpolation
+  keep.front() = true;
+  keep.back() = true;
 
-    // Keep the two extreme for interpolation
-    flags.front() = true;
-    flags.back() = true;
+  // lamb_flux is sorted in lambda, so the points needed by a filter are
+  // contiguous
+  for (const auto& filter : allFlt) {
+    // first point with lamb >= lmin
+    const auto lo =
+        lower_bound(lamb_flux.begin(), lamb_flux.end(), filter.lmin());
+    // first point with lamb > lmax
+    const auto hi = upper_bound(
+        lo, lamb_flux.end(), filter.lmax(),
+        [](double lamb, const oneElLambda& el) { return lamb < el.lamb; });
 
-    // Loop over the SED and push in reducedSED only the part below the filter
-    // curves
-    vector<oneElLambda> new_vec;
-    for (size_t k = 0; k < lamb_flux.size(); ++k) {
-      if (flags[k]) {
-        // Remove non flagged entries
-        new_vec.push_back(lamb_flux[k]);
-      }
-    }
-    lamb_flux.assign(new_vec.begin(), new_vec.end());
+    // start from the point just before the filter, if there is one
+    size_t first = lo - lamb_flux.begin();
+    if (first > 0) --first;
+    // stop at the point just after the filter, if there is one
+    size_t last = hi - lamb_flux.begin();
+    if (last == n) --last;
+
+    for (size_t k = first; k <= last; ++k) keep[k] = true;
   }
-  return;
+
+  // move the kept points to the front, then drop the rest
+  size_t nkept = 0;
+  for (size_t k = 0; k < n; ++k) {
+    if (keep[k]) {
+      lamb_flux[nkept] = lamb_flux[k];
+      ++nkept;
+    }
+  }
+  lamb_flux.erase(lamb_flux.begin() + nkept, lamb_flux.end());
+  lamb_flux.shrink_to_fit();
 }
 
 void SED::generate_spectra(double zin, double dmin) {
