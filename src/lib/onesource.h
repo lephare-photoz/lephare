@@ -526,8 +526,8 @@ class onesource {
   /*! Apply the "classic" Milky Way dust correction to the observed flux and
    * error, using a per-band correction coefficient (galaxy-independent)
    * @param Alamb_corr: MW dust correction coefficient, one value per band
-   * @param mw_global_ebv: global MW E(B-V) to use for every source if >= 0,
-   * overriding #mw_ebv; if negative, #mw_ebv is used instead
+   * @param mw_global_ebv: global MW E(B-V) to use for every source if > 0,
+   * overriding #mw_ebv; if <= 0, #mw_ebv is used instead
    */
   void correct_classic_mw(const vector<double>& Alamb_corr,
                           const double mw_global_ebv);
