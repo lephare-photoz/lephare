@@ -2060,6 +2060,9 @@ void PhotoZ::run_photoz(vector<onesource*> sources, const vector<double>& a0) {
       // zgmed We only work on GAL solutions here
       auto validfix = validLib(oneObj->zgmed[0]);
       oneObj->fit(lightLib, flux, validfix, bp, restrict_rf);
+      if (oneObj->indmin[0] >= 0)
+        oneObj->dmmin[0] *= lcdm.flux_rescaling(fullLib[oneObj->indmin[0]]->red,
+                                                oneObj->consiz);
 
     } else {
       oneObj->consiz = oneObj->zmin[0];
@@ -2360,6 +2363,9 @@ void PhotoZ::physical_parameters(onesource& src) {
     auto valid = validLib(src.zgmed[0]);
     // Use the flux with no  MW since ab mag corrected in fit
     src.fit(lightLib, flux_no_mw, valid, bp, restrict_rf);
+    if (src.indmin[0] >= 0)
+      src.dmmin[0] *=
+          lcdm.flux_rescaling(fullLib[src.indmin[0]]->red, src.consiz);
   } else {
     src.consiz = src.zmin[0];
   }

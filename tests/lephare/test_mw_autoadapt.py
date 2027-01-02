@@ -205,6 +205,12 @@ def test_magnitudes_between_grid_points(conf):
         _, src = run_source(c_coarse, f, 0.03 * f, zs=z, ZFIX="YES")
         assert np.mean(np.array(src.magm) - np.array(src.mab)) == pytest.approx(0.0, abs=0.1)
 
+    # Z_METHOD MED with median z below dz must also rescale dmmin[0] to consiz.
+    f_low = fluxes[0.02]
+    _, src_med = run_source(c_coarse, f_low, 0.03 * f_low, Z_METHOD="MED")
+    assert 0 < src_med.zgmed[0] < 0.1
+    assert np.mean(np.array(src_med.magm) - np.array(src_med.mab)) == pytest.approx(0.0, abs=0.1)
+
     # Off-grid redshifts in AUTO_ADAPT with dz=0.1 should not introduce a systematic offset.
     c_adapt = {**c_coarse, "AUTO_ADAPT": "YES", "ADAPT_BAND": "4", "ADAPT_LIM": "10,25"}
     photz = lp.PhotoZ(lp.all_types_to_keymap(c_adapt))
