@@ -1147,11 +1147,22 @@ string PhotoZ::prep_header(vector<string> outkeywords) {
 }
 
 /*
+ Read one value of the input catalogue. operator>> does not understand nan/inf:
+ it would leave the stream in error, and lose the rest of the line. A missing
+ or non-numeric value is a NaN, and the band is then not used.
+*/
+static double read_double(istream& ss) {
+  string val;
+  if (!(ss >> val)) return NAN;
+  char* end = nullptr;
+  const double x = strtod(val.c_str(), &end);
+  return (*end == '\0') ? x : NAN;
+}
+
+/*
  READ THE SOURCE IN THE INPUT CATALOGUE, CHOICE BETWEEN VARIOUS FORMATS
 */
 void PhotoZ::readsource(onesource* src, const string line) {
-  double dab, dsab;
-
   // put the line into the stream ss
   stringstream ss(line);
   // Read the identifiant
@@ -1162,31 +1173,29 @@ void PhotoZ::readsource(onesource* src, const string line) {
 
     // Loop over each filter and store the flux+err
     for (int k = 0; k < imagm; k++) {
-      ss >> dab >> dsab;
-      src->ab.push_back(dab);
-      src->sab.push_back(dsab);
+      src->ab.push_back(read_double(ss));
+      src->sab.push_back(read_double(ss));
     }
 
   } else {  // Case mag mag err err MMEE
 
     // Loop over each filter and store the flux
     for (int k = 0; k < imagm; k++) {
-      ss >> dab;
-      src->ab.push_back(dab);
+      src->ab.push_back(read_double(ss));
     }
 
     // Loop over each filter and store the errors
     for (int k = 0; k < imagm; k++) {
-      ss >> dsab;
-      src->sab.push_back(dsab);
+      src->sab.push_back(read_double(ss));
     }
   }
 
   // Read the context/spec-z/final string in case of the LONG format
   if (cattyp[0] == 'L' || cattyp[0] == 'l') {
-    ss >> src->cont;            // context
-    ss >> src->zs;              // spectro-z
-    getline(ss, src->str_inp);  // store the end of the file into a string
+    ss >> src->cont;  // context
+    const double zs = read_double(ss);
+    if (isfinite(zs)) src->zs = zs;  // spectro-z (keep default if undefined)
+    getline(ss, src->str_inp);       // store the end of the file into a string
   }
 
   return;
@@ -1862,10 +1871,10 @@ void PhotoZ::prep_data(onesource* oneObj) {
   oneObj->rescale_flux_errors(min_err, fac_err);
   // turn fluxes and possibly rescaled flux errors into magnitudes
   oneObj->convertMag();
-  // Keep original magnitudes
-  oneObj->keepOri();
   // Define the filters used for the fit based on the context
   oneObj->fltUsed(gbcont, contforb);
+  // Keep original magnitudes (after fltUsed, which discards undefined bands)
+  oneObj->keepOri();
   return;
 }
 
