@@ -1149,12 +1149,14 @@ string PhotoZ::prep_header(vector<string> outkeywords) {
 /*
  Read one value of the input catalogue. operator>> does not understand nan/inf:
  it would leave the stream in error, and lose the rest of the line. A missing
- value is a NaN, and the band is then not used.
+ or non-numeric value is a NaN, and the band is then not used.
 */
 static double read_double(istream& ss) {
   string val;
   if (!(ss >> val)) return NAN;
-  return strtod(val.c_str(), nullptr);
+  char* end = nullptr;
+  const double x = strtod(val.c_str(), &end);
+  return (*end == '\0') ? x : NAN;
 }
 
 /*

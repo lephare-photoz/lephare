@@ -169,24 +169,45 @@ def test_nan_in_catalogue(conf, tmp_path, cat_fmt):
     lp.prepare(conf)
     f = model_flux(conf)
     err = 0.03 * f
-    if cat_fmt == "MEME":
-        vals = [f"{x:.5e} {e:.5e}" for x, e in zip(f, err)]
-        vals[1] = "nan nan"
-        line = "1 " + " ".join(vals) + " 0 0.7 note\n"
-    else:
+
+    def fmt_line(idx, f_ovr=None, e_ovr=None, zs_str="0.7", note="note"):
         fvals = [f"{x:.5e}" for x in f]
         evals = [f"{e:.5e}" for e in err]
-        fvals[1] = "nan"
-        evals[1] = "nan"
-        line = "1 " + " ".join(fvals) + " " + " ".join(evals) + " 0 0.7 note\n"
+        if f_ovr is not None:
+            for k, v in f_ovr.items():
+                fvals[k] = v
+        if e_ovr is not None:
+            for k, v in e_ovr.items():
+                evals[k] = v
+        if cat_fmt == "MEME":
+            phot = " ".join(f"{a} {b}" for a, b in zip(fvals, evals))
+        else:
+            phot = " ".join(fvals) + " " + " ".join(evals)
+        return f"{idx} {phot} 0 {zs_str} {note}\n"
+
+    lines = [
+        fmt_line(1, f_ovr={1: "nan"}, e_ovr={1: "nan"}, zs_str="0.7", note="note"),
+        fmt_line(2, f_ovr={1: "1.0D-28"}, zs_str="0.7", note="note_fortran"),
+        fmt_line(3, f_ovr={1: "--"}, e_ovr={1: "6.6e-31"}, zs_str="0.7", note="note_dash"),
+    ]
     cat = tmp_path / f"cat_{cat_fmt}.in"
-    cat.write_text(line)
+    cat.write_text("".join(lines))
     photz = lp.PhotoZ(lp.all_types_to_keymap({**conf, "CAT_IN": str(cat), "CAT_FMT": cat_fmt}))
-    src = photz.read_photoz_sources()[0]
-    assert list(src.busnorma) == [1, 0, 1, 1, 1, 1]
-    assert src.zs == pytest.approx(0.7)
-    assert src.ab[2] == pytest.approx(f[2], rel=1e-4, abs=0)
-    assert "note" in src.str_inp
+    src_nan, src_fortran, src_dash = photz.read_photoz_sources()
+
+    assert list(src_nan.busnorma) == [1, 0, 1, 1, 1, 1]
+    assert src_nan.zs == pytest.approx(0.7)
+    assert src_nan.ab[2] == pytest.approx(f[2], rel=1e-4, abs=0)
+    assert "note" in src_nan.str_inp
+
+    # Non-numeric / partially parsed tokens must be treated as NaN and discarded.
+    assert list(src_fortran.busnorma) == [1, 0, 1, 1, 1, 1]
+    assert src_fortran.zs == pytest.approx(0.7)
+    assert "note_fortran" in src_fortran.str_inp
+
+    assert list(src_dash.busnorma) == [1, 0, 1, 1, 1, 1]
+    assert src_dash.zs == pytest.approx(0.7)
+    assert "note_dash" in src_dash.str_inp
 
 
 def test_zero_error_band_rejected(conf):
