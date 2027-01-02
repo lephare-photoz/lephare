@@ -1192,9 +1192,10 @@ void PhotoZ::readsource(onesource* src, const string line) {
 
   // Read the context/spec-z/final string in case of the LONG format
   if (cattyp[0] == 'L' || cattyp[0] == 'l') {
-    ss >> src->cont;            // context
-    ss >> src->zs;              // spectro-z
-    getline(ss, src->str_inp);  // store the end of the file into a string
+    ss >> src->cont;  // context
+    const double zs = read_double(ss);
+    if (isfinite(zs)) src->zs = zs;  // spectro-z (keep default if undefined)
+    getline(ss, src->str_inp);       // store the end of the file into a string
   }
 
   return;

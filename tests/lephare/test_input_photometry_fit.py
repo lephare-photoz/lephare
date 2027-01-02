@@ -189,11 +189,12 @@ def test_nan_in_catalogue(conf, tmp_path, cat_fmt):
         fmt_line(1, f_ovr={1: "nan"}, e_ovr={1: "nan"}, zs_str="0.7", note="note"),
         fmt_line(2, f_ovr={1: "1.0D-28"}, zs_str="0.7", note="note_fortran"),
         fmt_line(3, f_ovr={1: "--"}, e_ovr={1: "6.6e-31"}, zs_str="0.7", note="note_dash"),
+        fmt_line(4, zs_str="nan", note="note_nan_zs"),
     ]
     cat = tmp_path / f"cat_{cat_fmt}.in"
     cat.write_text("".join(lines))
     photz = lp.PhotoZ(lp.all_types_to_keymap({**conf, "CAT_IN": str(cat), "CAT_FMT": cat_fmt}))
-    src_nan, src_fortran, src_dash = photz.read_photoz_sources()
+    src_nan, src_fortran, src_dash, src_nan_zs = photz.read_photoz_sources()
 
     assert list(src_nan.busnorma) == [1, 0, 1, 1, 1, 1]
     assert src_nan.zs == pytest.approx(0.7)
@@ -208,6 +209,18 @@ def test_nan_in_catalogue(conf, tmp_path, cat_fmt):
     assert list(src_dash.busnorma) == [1, 0, 1, 1, 1, 1]
     assert src_dash.zs == pytest.approx(0.7)
     assert "note_dash" in src_dash.str_inp
+
+    # nan spec-z must keep the default undefined value and preserve the rest of the line.
+    assert list(src_nan_zs.busnorma) == [1, 1, 1, 1, 1, 1]
+    assert src_nan_zs.zs == pytest.approx(-99.9)
+    assert "note_nan_zs" in src_nan_zs.str_inp
+
+    photz_zfix = lp.PhotoZ(
+        lp.all_types_to_keymap({**conf, "CAT_IN": str(cat), "CAT_FMT": cat_fmt, "ZFIX": "YES"})
+    )
+    src_zfix = photz_zfix.read_photoz_sources()[3]
+    photz_zfix.run_photoz([src_zfix], [0.0] * 6)
+    assert src_zfix.zmin[0] == pytest.approx(-99.9)
 
 
 def test_zero_error_band_rejected(conf):
